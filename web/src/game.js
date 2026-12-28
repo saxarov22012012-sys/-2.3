@@ -27,6 +27,11 @@ const BOT_WEAPON_LAYOUTS = {
   smg: { scale: 0.58, position: [0, -0.15, -0.15] },
   rifle: { scale: 0.50, position: [0, -0.15, -0.15] },
 };
+const RECOIL = {
+  pistol: { pitch: 0.035, yaw: 0.008, distance: 0.080, tilt: 0.12 },
+  smg: { pitch: 0.018, yaw: 0.006, distance: 0.055, tilt: 0.075 },
+  rifle: { pitch: 0.055, yaw: 0.010, distance: 0.110, tilt: 0.16 },
+};
 
 function disposeMaterial(material) {
   const ownedSlots = material.userData?.taktikaOwnedTextureSlots;
@@ -110,6 +115,7 @@ export class ArenaGame {
     this.reloading = false;
     this.reloadTimer = 0;
     this.shotCooldown = 0;
+    this.recoil = { pitch: 0, yaw: 0, kick: 0 };
     this.inputLock = 0.35;
     this.mouseDown = false;
     this.touchDevice = Boolean(options.touchDevice);
@@ -544,8 +550,26 @@ export class ArenaGame {
     this.updateWeaponModel();
   }
 
+  resetRecoil() {
+    this.recoil.pitch = 0;
+    this.recoil.yaw = 0;
+    this.recoil.kick = 0;
+  }
+
+  updateRecoil(dt) {
+    const cameraRecovery = Math.exp(-dt * 9);
+    this.recoil.pitch *= cameraRecovery;
+    this.recoil.yaw *= cameraRecovery;
+    this.recoil.kick *= Math.exp(-dt * 16);
+    if (Math.abs(this.recoil.pitch) < 0.00001) this.recoil.pitch = 0;
+    if (Math.abs(this.recoil.yaw) < 0.00001) this.recoil.yaw = 0;
+    if (this.recoil.kick < 0.001) this.recoil.kick = 0;
+  }
+
   updateWeaponModel() {
     if (!this.weaponGroup) return;
+    this.resetRecoil();
+    this.weaponGroup.rotation.set(0, 0, 0);
     const request = ++this.weaponModelRequest;
     while (this.weaponGroup.children.length) {
       const child = this.weaponGroup.children[0];
@@ -770,6 +794,7 @@ export class ArenaGame {
       weaponAnchor: null,
       weaponHand: null,
       weaponRequest: 0,
+      weaponRecoil: 0,
       health: 100,
       kills: 0,
       deaths: 0,
@@ -906,6 +931,10 @@ export class ArenaGame {
   }
 
   updateBotWeapon(bot) {
+    const recoil = RECOIL[bot.weaponId] || RECOIL.pistol;
+    const kick = bot.weaponRecoil || 0;
+    if (bot.weapon) bot.weapon.position.set(0, 0, kick * recoil.distance);
+
     const anchor = bot.weaponAnchor;
     const hand = bot.weaponHand;
     if (!anchor || !hand || !bot.model) return;
@@ -988,7 +1017,8 @@ export class ArenaGame {
       return;
     }
     if (!this.running || this.paused || !this.player.alive || this.reloading || this.shotCooldown > 0) return;
-    const data = WEAPONS[this.currentWeapon];
+    const weaponId = this.currentWeapon;
+    const data = WEAPONS[weaponId];
     if (this.ammo <= 0) {
       this.startReload();
       return;
@@ -1013,6 +1043,7 @@ export class ArenaGame {
     this.raycaster.far = 100;
     const hits = this.raycaster.intersectObjects(this.getRaycastObjects(false), false);
     const hit = this.firstValidHit(hits, null);
+    this.applyPlayerRecoil(weaponId);
     if (hit) {
       const bot = hit.object.userData.bot;
       if (bot && !bot.dead && bot.team !== 0) {
@@ -1021,6 +1052,19 @@ export class ArenaGame {
       }
     }
     this.emitHud();
+  }
+
+  applyPlayerRecoil(weaponId = this.currentWeapon) {
+    if (this.molotovEquipped || weaponId !== this.currentWeapon) return;
+    const recoil = RECOIL[weaponId];
+    if (!recoil) return;
+    this.recoil.pitch = Math.min(0.22, this.recoil.pitch + recoil.pitch);
+    this.recoil.yaw = THREE.MathUtils.clamp(
+      this.recoil.yaw + rand(-recoil.yaw, recoil.yaw), -0.08, 0.08,
+    );
+    this.recoil.kick = Math.min(1.5, this.recoil.kick + 1);
+    this.updateCamera();
+    this.updateMuzzleFlash(this.weaponGroup.children[0]);
   }
 
   getRaycastObjects(includePlayer) {
@@ -1272,6 +1316,7 @@ export class ArenaGame {
 
   botFire(bot, target) {
     if (!this.running || this.paused || !this.isTargetValid(target)) return;
+    bot.weaponRecoil = Math.min(1.5, (bot.weaponRecoil || 0) + 1);
     this.playTone('bot');
     const origin = bot.group.position.clone().add(new THREE.Vector3(0, 1.2, 0));
     const targetPosition = this.getTargetPosition(target).clone();
@@ -1418,13 +1463,17 @@ export class ArenaGame {
   }
 
   updateCamera(bob = 0) {
+    const recoil = this.molotovEquipped ? null : RECOIL[this.currentWeapon];
+    const kick = recoil ? this.recoil.kick : 0;
     this.camera.position.set(
       this.player.position.x,
       this.player.position.y + 1.65 + bob,
       this.player.position.z,
     );
-    this.camera.rotation.x = this.player.pitch;
-    this.camera.rotation.y = this.player.yaw;
+    this.camera.rotation.x = THREE.MathUtils.clamp(
+      this.player.pitch + (recoil ? this.recoil.pitch : 0), -1.35, 1.35,
+    );
+    this.camera.rotation.y = this.player.yaw + (recoil ? this.recoil.yaw : 0);
     this.camera.rotation.z = 0;
     this.playerHitbox.position.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
     this.playerHitbox.visible = this.player.alive;
@@ -1433,10 +1482,19 @@ export class ArenaGame {
     const view = this.weaponView;
     this.weaponGroup.position.x = portraitTouch ? 0.20 : (view?.x ?? 0.32);
     this.weaponGroup.position.y = (view?.y ?? -0.25) + bob * 0.5;
+    if (recoil) {
+      this.weaponGroup.position.z = (view?.z ?? -0.90) + kick * recoil.distance;
+      this.weaponGroup.rotation.set(kick * recoil.tilt, 0, 0);
+    } else {
+      this.weaponGroup.position.z = -0.72;
+      this.weaponGroup.rotation.set(0, 0, 0);
+    }
   }
 
   updateBots(dt) {
     for (const bot of this.bots) {
+      bot.weaponRecoil *= Math.exp(-dt * 14);
+      if (bot.weaponRecoil < 0.001) bot.weaponRecoil = 0;
       // Mixers must keep running during the death animation as well.
       bot.animator?.update(dt);
       if (bot.dead) continue;
@@ -1580,6 +1638,7 @@ export class ArenaGame {
     this.resetTouchInput();
     this.playerHitbox.visible = false;
     this.weaponGroup.visible = false;
+    this.resetRecoil();
     if (this.mode === 'tdm' || this.mode === 'duel') {
       this.scoreEnemy += 1;
       if (this.mode === 'tdm') this.checkTdmScore();
@@ -1607,6 +1666,7 @@ export class ArenaGame {
     this.inputLock = 0.5;
     this.molotovCount = MOLOTOV.count;
     this.molotovCooldown = 0;
+    this.resetRecoil();
     this.updateCamera();
     this.showMessage('Возрождение!', 1.5);
   }
@@ -1623,6 +1683,7 @@ export class ArenaGame {
     bot.think = 0;
     bot.avoidanceTimer = 0;
     bot.cooldown = rand(0.2, 0.8);
+    bot.weaponRecoil = 0;
   }
 
   checkTdmScore() {
@@ -1704,6 +1765,7 @@ export class ArenaGame {
     this.inputLock = Math.max(0, this.inputLock - dt);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
     this.molotovCooldown = Math.max(0, this.molotovCooldown - dt);
+    this.updateRecoil(dt);
     this.messageTimer = Math.max(0, this.messageTimer - dt);
     this.flashTimer = Math.max(0, this.flashTimer - dt);
     this.muzzleFlash.visible = this.flashTimer > 0;
