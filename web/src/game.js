@@ -76,6 +76,10 @@ export class ArenaGame {
     this.shotCooldown = 0;
     this.inputLock = 0.35;
     this.mouseDown = false;
+    this.touchDevice = Boolean(options.touchDevice);
+    this.touchMove = { x: 0, y: 0 };
+    this.touchFire = false;
+    this.touchJumpQueued = false;
     this.dragging = false;
     this.pointerLocked = false;
     this.ignoreMouseUntil = 0;
@@ -158,6 +162,7 @@ export class ArenaGame {
       this.keys = Object.create(null);
       this.mouseDown = false;
       this.dragging = false;
+      this.resetTouchInput();
       this.setScoreboardVisible(false);
     });
     this.listen(canvas, 'mousedown', (event) => {
@@ -211,7 +216,7 @@ export class ArenaGame {
   }
 
   requestLock() {
-    if (!this.running || this.paused || this.destroyed) return;
+    if (!this.running || this.paused || this.destroyed || this.touchDevice) return;
     this.ignoreMouseUntil = performance.now() + 180;
     try {
       this.renderer.domElement.focus();
@@ -659,10 +664,60 @@ export class ArenaGame {
     }
   }
 
+  setTouchMove(x, y) {
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) {
+      this.touchMove.x = 0;
+      this.touchMove.y = 0;
+      return;
+    }
+    const length = Math.hypot(x, y);
+    if (length < 0.12) {
+      this.touchMove.x = 0;
+      this.touchMove.y = 0;
+      return;
+    }
+    const scale = length > 1 ? 1 / length : 1;
+    this.touchMove.x = x * scale;
+    this.touchMove.y = y * scale;
+  }
+
+  setTouchFire(active) {
+    if (!active) {
+      this.touchFire = false;
+      return;
+    }
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    this.ensureAudio();
+    this.touchFire = true;
+  }
+
+  queueTouchJump() {
+    if (this.running && !this.paused && this.player.alive && !this.scoreboardVisible) this.touchJumpQueued = true;
+  }
+
+  lookTouch(dx, dy) {
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    const sensitivity = 0.004 * this.sensitivity;
+    this.player.yaw -= dx * sensitivity;
+    this.player.pitch = THREE.MathUtils.clamp(this.player.pitch - dy * sensitivity, -1.35, 1.35);
+  }
+
+  toggleTouchScoreboard() {
+    if (!this.running || this.paused) return;
+    this.setScoreboardVisible(!this.scoreboardVisible);
+  }
+
+  resetTouchInput() {
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
+    this.touchFire = false;
+    this.touchJumpQueued = false;
+  }
+
   updatePlayer(dt) {
     if (!this.player.alive) return;
-    const forward = (this.keys.KeyW ? 1 : 0) - (this.keys.KeyS ? 1 : 0);
-    const strafe = (this.keys.KeyD ? 1 : 0) - (this.keys.KeyA ? 1 : 0);
+    const forward = (this.keys.KeyW ? 1 : 0) - (this.keys.KeyS ? 1 : 0) + this.touchMove.y;
+    const strafe = (this.keys.KeyD ? 1 : 0) - (this.keys.KeyA ? 1 : 0) + this.touchMove.x;
     const direction = new THREE.Vector3(strafe, 0, -forward);
     if (direction.lengthSq() > 1) direction.normalize();
     direction.applyAxisAngle(UP, this.player.yaw);
@@ -673,9 +728,10 @@ export class ArenaGame {
       this.walkTime += dt * speed;
     }
 
-    if (this.keys.Space && this.player.onGround) {
+    if ((this.keys.Space || this.touchJumpQueued) && this.player.onGround) {
       this.player.verticalVelocity = 5.5;
       this.player.onGround = false;
+      this.touchJumpQueued = false;
     }
     this.player.verticalVelocity -= 9.8 * dt;
     this.player.position.y += this.player.verticalVelocity * dt;
@@ -883,6 +939,7 @@ export class ArenaGame {
     this.deaths += 1;
     if (attacker && typeof attacker === 'object') attacker.kills += 1;
     this.mouseDown = false;
+    this.resetTouchInput();
     this.playerHitbox.visible = false;
     this.weaponGroup.visible = false;
     if (this.mode === 'tdm' || this.mode === 'duel') {
@@ -1034,7 +1091,7 @@ export class ArenaGame {
         if (bot.respawnTimer <= 0) this.respawnBot(bot);
       }
     }
-    if (this.mouseDown && this.inputLock <= 0 && this.player.alive) this.shoot();
+    if ((this.mouseDown || this.touchFire) && this.inputLock <= 0 && this.player.alive) this.shoot();
     this.updateCamera();
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
@@ -1061,6 +1118,7 @@ export class ArenaGame {
     const next = Boolean(visible);
     if (this.scoreboardVisible === next) return;
     this.scoreboardVisible = next;
+    if (next) this.resetTouchInput();
     this.emitHud();
   }
 
@@ -1139,6 +1197,7 @@ export class ArenaGame {
     this.setScoreboardVisible(false);
     this.paused = !this.paused;
     this.keys = Object.create(null);
+    this.resetTouchInput();
     this.mouseDown = false;
     this.dragging = false;
     if (this.paused) this.exitLock();
@@ -1149,6 +1208,7 @@ export class ArenaGame {
   requestExit() {
     if (!this.running || this.destroyed) return;
     this.setScoreboardVisible(false);
+    this.resetTouchInput();
     this.running = false;
     this.exitLock();
     this.callbacks.onExit?.();
@@ -1157,6 +1217,7 @@ export class ArenaGame {
   endGame(won) {
     if (!this.running) return;
     this.setScoreboardVisible(false);
+    this.resetTouchInput();
     this.running = false;
     this.mouseDown = false;
     this.exitLock();
@@ -1212,6 +1273,7 @@ export class ArenaGame {
     this.destroyed = true;
     this.running = false;
     this.scoreboardVisible = false;
+    this.resetTouchInput();
     cancelAnimationFrame(this.animationFrame);
     for (const [target, type, handler, options] of this.listeners) {
       target.removeEventListener(type, handler, options);
