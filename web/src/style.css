@@ -317,6 +317,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-top-left { top: 20px; left: 20px; width: min(600px, calc(100% - 360px)); }
 .hud-mode { color: var(--cyan); font-size: 18px; font-weight: 750; letter-spacing: 0.03em; }
 .hud-objective { color: #d2deec; font-size: 14px; line-height: 1.4; margin-top: 7px; }
+.hud-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: #a9bfd3; font-size: 12px; }
+.hud-stats strong { color: white; font-size: 15px; font-variant-numeric: tabular-nums; }
 .hud-score { position: absolute; top: 25px; right: 28px; color: white; font-size: 23px; font-weight: 750; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px #000; }
 .hud-health { left: 20px; bottom: 24px; width: 190px; }
 .hud-caption { color: #8fa8bd; font-size: 11px; letter-spacing: 0.12em; }
@@ -328,6 +330,21 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: white; font-size: 31px; font-weight: 300; text-shadow: 0 0 4px #000, 0 0 8px #000; }
 .hud-controls { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; color: rgba(188, 207, 225, 0.7); font-size: 11px; text-align: center; }
 .lock-hint { position: absolute; left: 50%; bottom: 102px; transform: translateX(-50%); width: min(680px, 85%); text-align: center; color: rgba(210, 225, 240, 0.72); font-size: 12px; line-height: 1.4; }
+
+.scoreboard { position: fixed; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2, 7, 14, 0.64); pointer-events: none; backdrop-filter: blur(4px); }
+.scoreboard-card { width: min(760px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-light); box-shadow: 0 25px 90px rgba(0,0,0,0.5); }
+.scoreboard-card h2 { margin: 0 0 8px; font-size: 32px; }
+.scoreboard-summary { color: var(--cyan); font-size: 16px; font-weight: 700; margin-bottom: 20px; }
+.scoreboard-table-wrap { overflow-x: auto; }
+.scoreboard-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.scoreboard-label-short { display: none; }
+.scoreboard-table th { color: #8fa8bd; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.scoreboard-table th, .scoreboard-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.scoreboard-table td:not(:first-child), .scoreboard-table th:not(:first-child) { text-align: center; }
+.scoreboard-table tr.is-player td { color: var(--cyan); background: rgba(85, 199, 237, 0.08); }
+.scoreboard-table tr.team-1 td:first-child { color: #ff9a91; }
+.scoreboard-table tr.team-0 td:first-child { color: #8bd8ff; }
+.scoreboard-hint { margin: 18px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 
 .pause-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(2, 7, 14, 0.82); pointer-events: auto; backdrop-filter: blur(7px); }
 .pause-card { width: min(390px, calc(100% - 40px)); padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-light); text-align: center; box-shadow: 0 25px 90px rgba(0,0,0,0.45); }
@@ -370,4 +387,19 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   .hud-ammo-value { font-size: 24px; }
   .hud-controls, .lock-hint { display: none; }
   .hud-message { bottom: 130px; font-size: 16px; }
+  .scoreboard { padding: 12px; }
+  .scoreboard-card { padding: 18px; }
+  .scoreboard-card h2 { font-size: 28px; }
+  .scoreboard-table-wrap { overflow-x: visible; }
+  .scoreboard-table { table-layout: fixed; font-size: 10px; }
+  .scoreboard-table th { letter-spacing: 0; font-size: 10px; }
+  .scoreboard-label-full { display: none; }
+  .scoreboard-label-short { display: inline; }
+  .scoreboard-table th, .scoreboard-table td { padding: 9px 4px; white-space: normal; overflow-wrap: anywhere; }
+  .scoreboard-table th:first-child, .scoreboard-table td:first-child { width: 22%; }
+  .scoreboard-table th:nth-child(2), .scoreboard-table td:nth-child(2) { width: 20%; }
+  .scoreboard-table th:nth-child(3), .scoreboard-table td:nth-child(3) { width: 19%; }
+  .scoreboard-table th:nth-child(4), .scoreboard-table td:nth-child(4) { width: 18%; }
+  .scoreboard-table th:nth-child(5), .scoreboard-table td:nth-child(5) { width: 21%; }
+  .scoreboard-hint { font-size: 11px; }
 }
