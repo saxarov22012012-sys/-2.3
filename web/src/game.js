@@ -98,6 +98,10 @@ export class ArenaGame {
     ];
     this.bombSite = this.bombSites[0].position;
     this.bombSiteId = 'A';
+    this.playerIsAttacker = true;
+    this.enemyPlantTimer = 0;
+    this.playerDefusing = false;
+    this.playerDefuseProgress = 0;
     this.bombPlanted = false;
     this.bombTimer = MODES.bomb.bombTime;
     this.defuseProgress = 0;
@@ -1518,16 +1522,22 @@ export class ArenaGame {
       const targetPosition = this.getTargetPosition(target);
       let movePosition = targetPosition;
       let siteDistance = 9999;
-      if (this.mode === 'bomb' && this.bombPlanted && bot.team === 1) {
+      // Enemy bots always hold the bomb objective in this mode. Before the
+      // plant they defend/approach the site; afterwards attackers defend the
+      // bomb while defenders try to defuse it.
+      const enemyObjective = this.mode === 'bomb' && bot.team === 1;
+      if (enemyObjective) {
         movePosition = this.bombSite;
         siteDistance = distance2D(bot.group.position, this.bombSite);
       }
       const targetDistance = distance2D(bot.group.position, targetPosition);
       const moveDistance = distance2D(bot.group.position, movePosition);
-      const shouldDefuse = siteDistance < 2.2;
+      const shouldDefuse = this.mode === 'bomb' && this.playerIsAttacker && this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
+      const shouldPlant = this.mode === 'bomb' && !this.playerIsAttacker && !this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
+      const shouldUseObjective = shouldDefuse || shouldPlant;
       let moving = false;
 
-      if (moveDistance > 6 && !shouldDefuse) {
+      if (moveDistance > (enemyObjective ? 1.4 : 6) && !shouldUseObjective) {
         const direction = movePosition.clone().sub(bot.group.position);
         direction.y = 0;
         direction.normalize();
@@ -1549,7 +1559,7 @@ export class ArenaGame {
       const look = targetPosition.clone().sub(bot.group.position);
       look.y = 0;
       if (look.lengthSq() > 0.01) bot.group.rotation.y = Math.atan2(-look.x, -look.z);
-      if (targetDistance < 24 && bot.cooldown <= 0 && !shouldDefuse) {
+      if (targetDistance < 24 && bot.cooldown <= 0 && !shouldUseObjective) {
         this.botFire(bot, target);
         bot.cooldown = rand(0.65, 1.1);
       }
@@ -1609,6 +1619,10 @@ export class ArenaGame {
       if (killerTeam === 0) this.scorePlayer += 1;
       if (killerTeam === 1) this.scoreEnemy += 1;
     }
+    if (this.mode === 'bomb') {
+      this.checkBombElimination();
+      if (!this.roundActive) return;
+    }
     if (this.mode === 'arms' && attacker === 'player') {
       if (this.armsStage >= ARMS_SEQUENCE.length - 1) {
         this.endGame(true);
@@ -1651,6 +1665,8 @@ export class ArenaGame {
       if (!this.running) return;
     }
     if (this.mode === 'bomb') {
+      this.playerDefusing = false;
+      this.playerDefuseProgress = 0;
       this.finishBombRound(false);
       return;
     }
@@ -1699,6 +1715,8 @@ export class ArenaGame {
     this.keys = Object.create(null);
     this.mouseDown = false;
     this.dragging = false;
+    this.playerDefusing = false;
+    this.playerDefuseProgress = 0;
     this.clearGrenades();
     if (won) this.scorePlayer += 1;
     else this.scoreEnemy += 1;
@@ -1721,7 +1739,7 @@ export class ArenaGame {
     this.roundActive = true;
     this.roundTransitionTimer = 0;
     this.resetBombRound();
-    this.showMessage(`Раунд ${this.roundNumber} / ${this.totalRounds}`, 2);
+    this.showMessage(`Раунд ${this.roundNumber} / ${this.totalRounds} · ${this.playerIsAttacker ? 'атака' : 'защита'}`, 2);
   }
 
   resetBombRound() {
@@ -1735,9 +1753,14 @@ export class ArenaGame {
       this.disposeObject(this.bombMesh);
       this.bombMesh = null;
     }
+    this.playerIsAttacker = this.roundNumber % 2 === 1;
+    const siteIndex = Math.floor((this.roundNumber - 1) / 2) % this.bombSites.length;
+    this.bombSite = this.bombSites[siteIndex].position;
+    this.bombSiteId = this.bombSites[siteIndex].id;
+    this.enemyPlantTimer = this.playerIsAttacker ? 0 : MODES.bomb.enemyPlantDelay;
+    this.playerDefusing = false;
+    this.playerDefuseProgress = 0;
     this.bombPlanted = false;
-    this.bombSite = this.bombSites[0].position;
-    this.bombSiteId = 'A';
     this.bombTimer = MODES.bomb.bombTime;
     this.defuseProgress = 0;
     this.timeLeft = MODES.bomb.roundTime;
@@ -1779,6 +1802,12 @@ export class ArenaGame {
     this.emitHud();
   }
 
+  checkBombElimination() {
+    if (this.mode !== 'bomb' || !this.roundActive) return;
+    const enemiesAlive = this.bots.some((bot) => bot.team !== 0 && !bot.dead);
+    if (!enemiesAlive) this.finishBombRound(true);
+  }
+
   checkTdmScore() {
     if (this.scorePlayer >= 20) this.endGame(true);
     else if (this.scoreEnemy >= 20) this.endGame(false);
@@ -1792,7 +1821,7 @@ export class ArenaGame {
 
   timeExpired() {
     if (this.mode === 'bomb') {
-      this.finishBombRound(false);
+      this.finishBombRound(!this.playerIsAttacker);
       return;
     }
     if ((this.mode === 'tdm' || this.mode === 'duel') && this.scorePlayer > this.scoreEnemy) this.endGame(true);
@@ -1801,8 +1830,28 @@ export class ArenaGame {
 
   interact() {
     if (this.mode !== 'bomb' || !this.running || this.paused || !this.roundActive || !this.player.alive) return;
+    const distance = distance2D(this.player.position, this.bombSite);
+    if (!this.playerIsAttacker) {
+      if (!this.bombPlanted) {
+        this.showMessage(`Противники закладывают бомбу в зоне ${this.bombSiteId}. Подготовься к разминированию.`, 2);
+        return;
+      }
+      if (distance >= 3.5) {
+        this.showMessage('Подойди к бомбе и нажми E для разминирования.', 2);
+        return;
+      }
+      if (this.playerDefusing) {
+        this.playerDefusing = false;
+        this.playerDefuseProgress = 0;
+        this.showMessage('Разминирование отменено.', 1.5);
+      } else {
+        this.playerDefusing = true;
+        this.playerDefuseProgress = 0;
+        this.showMessage('Разминирование начато. Оставайся рядом с бомбой!', MODES.bomb.defuseTime);
+      }
+      return;
+    }
     if (this.bombPlanted) {
-      const distance = distance2D(this.player.position, this.bombSite);
       this.showMessage(distance < 3.5 ? 'Бомба уже заложена. Защищай зону!' : 'Подойди к заложенной бомбе.', 2);
       return;
     }
@@ -1810,14 +1859,27 @@ export class ArenaGame {
     if (nearbySite) {
       this.bombSite = nearbySite.position;
       this.bombSiteId = nearbySite.id;
-      this.bombPlanted = true;
-      this.bombTimer = MODES.bomb.bombTime;
-      this.defuseProgress = 0;
-      this.createBomb();
-      this.showMessage(`Бомба заложена в зоне ${nearbySite.id}! Защищай ${MODES.bomb.bombTime} секунд.`, 4);
+      this.plantBomb();
     } else {
       this.showMessage('Подойди к зоне A или B и нажми E.', 2);
     }
+  }
+
+  plantBomb() {
+    if (this.mode !== 'bomb' || !this.roundActive || this.bombPlanted) return false;
+    this.bombPlanted = true;
+    this.bombTimer = MODES.bomb.bombTime;
+    this.defuseProgress = 0;
+    this.enemyPlantTimer = 0;
+    this.playerDefusing = false;
+    this.playerDefuseProgress = 0;
+    this.createBomb();
+    if (this.playerIsAttacker) {
+      this.showMessage(`Бомба заложена в зоне ${this.bombSiteId}! Защищай ${MODES.bomb.bombTime} секунд.`, 4);
+    } else {
+      this.showMessage(`Противники заложили бомбу в зоне ${this.bombSiteId}! Разминируй её до взрыва.`, 4);
+    }
+    return true;
   }
 
   createBomb() {
@@ -1856,22 +1918,50 @@ export class ArenaGame {
       if (this.timeLeft <= 0) this.timeExpired();
       return;
     }
+    this.checkBombElimination();
+    if (!this.roundActive) return;
     if (!this.bombPlanted) {
+      if (!this.playerIsAttacker) {
+        this.enemyPlantTimer = Math.max(0, this.enemyPlantTimer - dt);
+        const planter = this.bots.some((bot) => (
+          bot.team === 1 && !bot.dead && distance2D(bot.group.position, this.bombSite) < 2.4
+        ));
+        if (this.enemyPlantTimer === 0 && planter) {
+          this.plantBomb();
+          return;
+        }
+      }
       this.timeLeft -= dt;
-      if (this.timeLeft <= 0) this.finishBombRound(false);
+      if (this.timeLeft <= 0) this.timeExpired();
       return;
     }
     this.bombTimer -= dt;
     if (this.bombTimer <= 0) {
-      this.finishBombRound(true);
+      this.finishBombRound(this.playerIsAttacker);
       return;
     }
-    const defusing = this.bots.some((bot) => (
+    if (!this.playerIsAttacker && this.playerDefusing) {
+      if (!this.player.alive || distance2D(this.player.position, this.bombSite) >= 3.5) {
+        this.playerDefusing = false;
+        this.playerDefuseProgress = 0;
+        this.showMessage('Разминирование прервано.', 1.5);
+      } else {
+        this.playerDefuseProgress += dt;
+        if (this.playerDefuseProgress >= MODES.bomb.defuseTime) {
+          this.finishBombRound(true);
+          return;
+        }
+      }
+    }
+    const defusing = this.playerIsAttacker && this.bots.some((bot) => (
       !bot.dead && bot.team === 1 && distance2D(bot.group.position, this.bombSite) < 2.4
     ));
     if (defusing) {
       this.defuseProgress += dt;
-      if (this.defuseProgress >= MODES.bomb.defuseTime) this.finishBombRound(false);
+      if (this.defuseProgress >= MODES.bomb.defuseTime) {
+        this.finishBombRound(false);
+        return;
+      }
     } else {
       this.defuseProgress = Math.max(0, this.defuseProgress - dt);
     }
@@ -1921,7 +2011,9 @@ export class ArenaGame {
           if (bot.deathTimer === 0) bot.group.visible = false;
         }
         bot.respawnTimer -= dt;
-        if (bot.respawnTimer <= 0) this.respawnBot(bot);
+        // Bomb rounds do not respawn bots: eliminating the whole enemy team
+        // must remain a valid round-winning condition.
+        if (bot.respawnTimer <= 0 && this.mode !== 'bomb') this.respawnBot(bot);
       }
     }
     if ((this.mouseDown || this.touchFire) && this.inputLock <= 0 && this.player.alive) this.shoot();
@@ -1992,15 +2084,29 @@ export class ArenaGame {
     let score = '';
     if (this.mode === 'bomb') {
       const roundLabel = `Раунд ${this.roundNumber}/${this.totalRounds} · ${this.scorePlayer}:${this.scoreEnemy}`;
+      const roleLabel = this.playerIsAttacker ? 'Атака' : 'Защита';
       if (!this.roundActive) {
         objective = `Раунд ${this.roundNumber} завершён. Следующий раунд через ${Math.max(0, Math.ceil(this.roundTransitionTimer))} с.`;
         score = `${this.scorePlayer}:${this.scoreEnemy}`;
       } else if (this.bombPlanted) {
-        objective = `${roundLabel}. Зона ${this.bombSiteId}: защищи бомбу от разминирования.`;
+        if (!this.playerIsAttacker && this.playerDefusing) {
+          const progress = Math.min(100, Math.floor(this.playerDefuseProgress / MODES.bomb.defuseTime * 100));
+          objective = `${roundLabel} · ${roleLabel} · разминирование ${progress}% — оставайся рядом с бомбой.`;
+        } else if (!this.playerIsAttacker) {
+          objective = `${roundLabel} · ${roleLabel} · зона ${this.bombSiteId}: E — разминирование или убей всех противников.`;
+        } else if (this.defuseProgress > 0) {
+          const progress = Math.min(100, Math.floor(this.defuseProgress / MODES.bomb.defuseTime * 100));
+          objective = `${roundLabel} · ${roleLabel} · противники разминируют бомбу ${progress}%!`;
+        } else {
+          objective = `${roundLabel} · ${roleLabel} · зона ${this.bombSiteId}: защищи бомбу или убей всех противников.`;
+        }
         score = `ВЗРЫВ ${formatTime(this.bombTimer)}`;
-      } else {
-        objective = `${roundLabel}. Выбери зону A или B и нажми E.`;
+      } else if (this.playerIsAttacker) {
+        objective = `${roundLabel} · атака: заложи бомбу (E) или убей всех противников.`;
         score = `ЗАКЛАДКА ${formatTime(this.timeLeft)}`;
+      } else {
+        objective = `${roundLabel} · защита: противники закладывают бомбу; убей всех или разминируй её.`;
+        score = `ПОИСК ${formatTime(this.timeLeft)}`;
       }
     } else if (this.mode === 'tdm' || this.mode === 'duel') {
       objective = this.mode === 'duel'
