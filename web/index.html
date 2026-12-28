@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07101d" />
+    <title>Тактика — браузерная арена</title>
+  </head>
+  <body>
+    <div id="scene" class="hidden" aria-label="Игровая арена"></div>
+
+    <main id="menu-screen" class="screen"></main>
+
+    <section id="game-ui" class="game-ui hidden" aria-label="Игровой интерфейс">
+      <div class="hud-panel hud-top-left">
+        <div id="hud-mode" class="hud-mode"></div>
+        <div id="hud-objective" class="hud-objective"></div>
+      </div>
+      <div id="hud-score" class="hud-score"></div>
+      <div class="hud-panel hud-health">
+        <div class="hud-caption">ЗДОРОВЬЕ</div>
+        <div id="hud-health" class="hud-health-value">100</div>
+      </div>
+      <div class="hud-panel hud-ammo">
+        <div id="hud-weapon" class="hud-weapon"></div>
+        <div id="hud-ammo" class="hud-ammo-value">12 / 60</div>
+      </div>
+      <div id="hud-message" class="hud-message"></div>
+      <div class="crosshair" aria-hidden="true">+</div>
+      <div class="hud-controls">WASD · Space прыжок · LMB огонь · R перезарядка · E действие · Esc пауза</div>
+      <div id="lock-hint" class="lock-hint">Клик по арене захватывает мышь. Если захват недоступен — зажми ЛКМ и двигай мышью.</div>
+
+      <div id="pause-menu" class="pause-overlay hidden">
+        <div class="pause-card">
+          <div class="eyebrow">ТАКТИКА / WEB</div>
+          <h2>ПАУЗА</h2>
+          <p>Матч остановлен. Можно продолжить или вернуться в меню.</p>
+          <button id="resume-button" class="button primary">Продолжить</button>
+          <button id="pause-exit-button" class="button secondary">В главное меню</button>
+          <span class="muted">Esc — продолжить</span>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
