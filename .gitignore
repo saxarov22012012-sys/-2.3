@@ -1,0 +1,7 @@
+.godot/
+.cache/
+node_modules/
+web/dist/
+dist/
+*.tmp
+*.log

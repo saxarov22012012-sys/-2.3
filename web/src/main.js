@@ -1,0 +1,525 @@
+import './style.css';
+import { ArenaGame } from './game.js';
+import { CASE_DEFINITIONS, MODES, SKINS, WEAPONS, WEAPON_ORDER } from './data.js';
+
+const sceneContainer = document.querySelector('#scene');
+const menuScreen = document.querySelector('#menu-screen');
+const gameUI = document.querySelector('#game-ui');
+const pauseMenu = document.querySelector('#pause-menu');
+const lockHint = document.querySelector('#lock-hint');
+const hud = {
+  mode: document.querySelector('#hud-mode'),
+  objective: document.querySelector('#hud-objective'),
+  score: document.querySelector('#hud-score'),
+  health: document.querySelector('#hud-health'),
+  weapon: document.querySelector('#hud-weapon'),
+  ammo: document.querySelector('#hud-ammo'),
+  message: document.querySelector('#hud-message'),
+};
+
+const STORAGE_KEY = 'taktika-web-profile-v1';
+const defaultProfile = () => ({
+  credits: 2500,
+  ownedWeapons: ['pistol'],
+  selectedWeapon: 'pistol',
+  skins: ['pistol-standard'],
+  selectedSkins: { pistol: 'pistol-standard' },
+  sensitivity: 1,
+  volume: 0.7,
+  fullscreen: false,
+});
+
+function loadProfile() {
+  const fallback = defaultProfile();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved || typeof saved !== 'object') return fallback;
+    const owned = Array.isArray(saved.ownedWeapons)
+      ? saved.ownedWeapons.filter((id) => WEAPONS[id])
+      : ['pistol'];
+    if (!owned.includes('pistol')) owned.unshift('pistol');
+    const uniqueOwned = [...new Set(owned)];
+    const ownedSkins = Array.isArray(saved.skins) ? saved.skins.filter((id) => SKINS[id]) : ['pistol-standard'];
+    if (!ownedSkins.includes('pistol-standard')) ownedSkins.unshift('pistol-standard');
+    const uniqueSkins = [...new Set(ownedSkins)];
+    const selectedSkins = saved.selectedSkins && typeof saved.selectedSkins === 'object' ? { ...saved.selectedSkins } : {};
+    for (const [weaponId, skinId] of Object.entries(selectedSkins)) {
+      const skin = SKINS[skinId];
+      if (!skin || skin.weapon !== weaponId || !uniqueSkins.includes(skinId) || !uniqueOwned.includes(weaponId)) {
+        delete selectedSkins[weaponId];
+      }
+    }
+    if (!selectedSkins.pistol) selectedSkins.pistol = 'pistol-standard';
+    return {
+      credits: Number.isFinite(Number(saved.credits)) ? Math.max(0, Math.floor(Number(saved.credits))) : fallback.credits,
+      ownedWeapons: uniqueOwned,
+      selectedWeapon: uniqueOwned.includes(saved.selectedWeapon) ? saved.selectedWeapon : 'pistol',
+      skins: uniqueSkins,
+      selectedSkins,
+      sensitivity: Math.min(2.5, Math.max(0.3, Number(saved.sensitivity) || 1)),
+      volume: Math.min(1, Math.max(0, Number.isFinite(Number(saved.volume)) ? Number(saved.volume) : 0.7)),
+      fullscreen: Boolean(saved.fullscreen),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+let profile = loadProfile();
+let activeGame = null;
+let currentMode = '';
+let screenName = 'menu';
+let shopMessage = '';
+let caseMessage = '';
+let notice = '';
+
+function saveProfile() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // The game still works when storage is disabled by the browser.
+  }
+}
+
+function destroyGame() {
+  if (activeGame) {
+    activeGame.destroy();
+    activeGame = null;
+  }
+  pauseMenu.classList.add('hidden');
+  lockHint.classList.add('hidden');
+}
+
+function showMenu(content, name) {
+  destroyGame();
+  screenName = name;
+  sceneContainer.classList.add('hidden');
+  gameUI.classList.add('hidden');
+  menuScreen.classList.remove('hidden');
+  menuScreen.innerHTML = content;
+  menuScreen.scrollTop = 0;
+}
+
+function mainMenuTemplate() {
+  const selected = WEAPONS[profile.selectedWeapon];
+  return `
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="brand-row">
+        <div class="brand">
+          <h1>ТАКТИКА <span>WEB</span></h1>
+          <p>Выбирай режим. Стреляй. Побеждай.</p>
+        </div>
+        <div class="version">BROWSER BUILD · v0.1</div>
+      </div>
+      ${notice ? `<div class="shop-message">${notice}</div>` : ''}
+      <div class="menu-grid">
+        <div class="menu-actions">
+          <button class="button primary" data-action="play">Играть</button>
+          <div class="menu-button-grid">
+            <button class="button secondary" data-action="shop">Магазин</button>
+            <button class="button secondary" data-action="inventory">Инвентарь</button>
+            <button class="button secondary" data-action="cases">Кейсы</button>
+            <button class="button secondary" data-action="settings">Настройки</button>
+          </div>
+        </div>
+        <aside class="info-card">
+          <h2>ЧТО ВНУТРИ</h2>
+          <ul class="info-list">
+            <li>Закладка бомбы — заложи и защити.</li>
+            <li>Командный бой — сражайся с ботами.</li>
+            <li>Гонка вооружения — три этапа оружия.</li>
+            <li>Карта Dust 2 с зонами A и B.</li>
+            <li>Инвентарь скинов и открываемые кейсы.</li>
+          </ul>
+          <div class="info-note">Браузерная 3D-версия с локальным профилем.<br />Для игры нужна клавиатура и мышь.</div>
+        </aside>
+      </div>
+      <div class="menu-footer">
+        <span class="credits">Кредиты: ${profile.credits} · Оружие: ${selected.shortName}</span>
+        <span>HTML5 · Three.js · без установки Godot</span>
+      </div>
+    </div>`;
+}
+
+function showMainMenu() {
+  currentMode = '';
+  notice = '';
+  showMenu(mainMenuTemplate(), 'menu');
+}
+
+function showModes() {
+  const cards = Object.entries(MODES).map(([id, mode], index) => `
+    <article class="mode-card">
+      <div>
+        <span class="mode-number">РЕЖИМ 0${index + 1}</span>
+        <button class="button ${index === 0 ? 'primary' : 'secondary'}" data-action="start" data-mode="${id}">${mode.name}</button>
+      </div>
+      <p>${mode.description}</p>
+    </article>`).join('');
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header">
+        <div class="eyebrow">ТАКТИКА / ВЫБОР МАТЧА</div>
+        <h1>ВЫБЕРИ РЕЖИМ</h1>
+        <p>Каждый режим использует одну арену и простых ботов.</p>
+      </div>
+      <div class="mode-list">${cards}</div>
+      <button class="button secondary back-button" data-action="menu">← Назад</button>
+    </div>`, 'modes');
+}
+
+function showShop() {
+  const rows = WEAPON_ORDER.map((id) => {
+    const weapon = WEAPONS[id];
+    const owned = profile.ownedWeapons.includes(id);
+    const selected = profile.selectedWeapon === id;
+    const label = selected ? 'Выбрано' : owned ? 'Выбрать' : 'Купить';
+    return `
+      <article class="shop-card">
+        <div>
+          <h3 style="color:${weapon.cssColor}">${weapon.name}</h3>
+          <p>${weapon.description}</p>
+          ${!owned ? `<span class="price">${weapon.price} кредитов</span>` : ''}
+        </div>
+        <button class="button ${owned ? 'secondary' : 'primary'}" data-action="buy" data-weapon="${id}">${label}</button>
+      </article>`;
+  }).join('');
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header shop-heading">
+        <div><div class="eyebrow">ТАКТИКА / ЭКИПИРОВКА</div><h1>МАГАЗИН</h1></div>
+        <div class="shop-balance">Кредиты: ${profile.credits}</div>
+      </div>
+      <div class="shop-message">${shopMessage}</div>
+      <div class="shop-list">${rows}</div>
+      <button class="button secondary back-button" data-action="menu">← Назад</button>
+    </div>`, 'shop');
+}
+
+function buyOrSelectWeapon(id) {
+  if (!WEAPONS[id]) return;
+  if (profile.ownedWeapons.includes(id)) {
+    profile.selectedWeapon = id;
+    shopMessage = `Оружие выбрано: ${WEAPONS[id].name}`;
+  } else {
+    const price = WEAPONS[id].price;
+    if (profile.credits < price) {
+      shopMessage = 'Недостаточно кредитов. Заверши матч, чтобы получить награды.';
+    } else {
+      profile.credits -= price;
+      profile.ownedWeapons.push(id);
+      profile.selectedWeapon = id;
+      shopMessage = `Куплено: ${WEAPONS[id].name}`;
+    }
+  }
+  saveProfile();
+  showShop();
+}
+
+function showInventory() {
+  const weaponCards = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id)).map((id) => {
+    const weapon = WEAPONS[id];
+    const selected = profile.selectedWeapon === id;
+    return `
+      <article class="inventory-card">
+        <span class="skin-swatch" style="background:${weapon.cssColor}"></span>
+        <div><h3>${weapon.name}</h3><p>${weapon.description}</p></div>
+        <button class="button small ${selected ? 'primary' : 'secondary'}" data-action="equip-weapon" data-weapon="${id}" ${selected ? 'disabled' : ''}>${selected ? 'Экипировано' : 'Выбрать'}</button>
+      </article>`;
+  }).join('');
+  const skinCards = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id)).map((skin) => {
+    const canEquip = profile.ownedWeapons.includes(skin.weapon);
+    const equipped = profile.selectedSkins[skin.weapon] === skin.id;
+    const label = equipped ? 'Экипировано' : canEquip ? 'Экипировать' : `Нужно ${WEAPONS[skin.weapon].shortName}`;
+    return `
+      <article class="inventory-card skin-card">
+        <span class="skin-swatch" style="background:${skin.cssColor}"></span>
+        <div><h3 style="color:${skin.cssColor}">${skin.name}</h3><p>${skin.rarityName} · ${WEAPONS[skin.weapon].name}</p></div>
+        <button class="button small ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
+      </article>`;
+  }).join('');
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header shop-heading">
+        <div><div class="eyebrow">ТАКТИКА / КОЛЛЕКЦИЯ</div><h1>ИНВЕНТАРЬ</h1><p>Выбери оружие и скин для следующего матча.</p></div>
+        <div class="shop-balance">${profile.ownedWeapons.length} оружия · ${profile.skins.length} скинов</div>
+      </div>
+      <h2 class="section-title">ОРУЖИЕ</h2>
+      <div class="inventory-list">${weaponCards}</div>
+      <h2 class="section-title">СКИНЫ</h2>
+      <div class="inventory-list">${skinCards}</div>
+      <div class="result-actions back-actions">
+        <button class="button secondary" data-action="menu">← Назад</button>
+        <button class="button primary" data-action="cases">Открыть кейсы</button>
+      </div>
+    </div>`, 'inventory');
+}
+
+function equipWeapon(id) {
+  if (!profile.ownedWeapons.includes(id) || !WEAPONS[id]) return;
+  profile.selectedWeapon = id;
+  saveProfile();
+  showInventory();
+}
+
+function equipSkin(id) {
+  const skin = SKINS[id];
+  if (!skin || !profile.skins.includes(id) || !profile.ownedWeapons.includes(skin.weapon)) return;
+  profile.selectedSkins[skin.weapon] = id;
+  profile.selectedWeapon = skin.weapon;
+  saveProfile();
+  showInventory();
+}
+
+function showCases() {
+  const cards = CASE_DEFINITIONS.map((caseDefinition) => {
+    const rewards = caseDefinition.rewards.map((id) => `<span style="color:${SKINS[id].cssColor}">${SKINS[id].name}</span>`).join('');
+    return `
+      <article class="case-card">
+        <div><div class="eyebrow">CASE / ${caseDefinition.id === 'elite-case' ? 'ELITE' : 'DUST'}</div><h3>${caseDefinition.name}</h3><p>${caseDefinition.description}</p><div class="case-rewards">${rewards}</div></div>
+        <div class="case-buy"><strong>${caseDefinition.price}</strong><span>кредитов</span><button class="button primary" data-action="open-case" data-case="${caseDefinition.id}">Открыть кейс</button></div>
+      </article>`;
+  }).join('');
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header shop-heading">
+        <div><div class="eyebrow">ТАКТИКА / УДАЧА</div><h1>КЕЙСЫ</h1><p>Открывай кейсы и пополняй инвентарь скинами.</p></div>
+        <div class="shop-balance">Кредиты: ${profile.credits}</div>
+      </div>
+      <div class="shop-message">${caseMessage}</div>
+      <div class="case-list">${cards}</div>
+      <div class="result-actions back-actions"><button class="button secondary" data-action="menu">← Назад</button><button class="button secondary" data-action="inventory">Мой инвентарь</button></div>
+    </div>`, 'cases');
+}
+
+function openCase(caseId) {
+  const caseDefinition = CASE_DEFINITIONS.find((item) => item.id === caseId);
+  if (!caseDefinition) return;
+  if (profile.credits < caseDefinition.price) {
+    caseMessage = 'Недостаточно кредитов для этого кейса. Заверши матч, чтобы получить награды.';
+    showCases();
+    return;
+  }
+  const rewardId = caseDefinition.rewards[Math.floor(Math.random() * caseDefinition.rewards.length)];
+  const duplicate = profile.skins.includes(rewardId);
+  const refund = duplicate ? Math.floor(caseDefinition.price * 0.25) : 0;
+  profile.credits -= caseDefinition.price;
+  if (duplicate) profile.credits += refund;
+  else profile.skins.push(rewardId);
+  caseMessage = '';
+  saveProfile();
+  showCaseResult(caseDefinition, rewardId, duplicate, refund);
+}
+
+function showCaseResult(caseDefinition, rewardId, duplicate, refund) {
+  const reward = SKINS[rewardId];
+  const canEquip = profile.ownedWeapons.includes(reward.weapon);
+  const rewardNote = duplicate
+    ? `Дубль обменян на +${refund} кредитов.`
+    : canEquip
+      ? 'Скин добавлен в инвентарь и доступен для экипировки.'
+      : `Скин добавлен в инвентарь. Купи ${WEAPONS[reward.weapon].shortName} в магазине, чтобы экипировать его.`;
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header"><div class="eyebrow">КЕЙС ОТКРЫТ</div><h1>${caseDefinition.name}</h1></div>
+      <div class="case-result-card" style="border-color:${reward.cssColor}">
+        <span class="skin-swatch large" style="background:${reward.cssColor}"></span>
+        <div class="eyebrow">${duplicate ? 'ДУБЛЬ' : 'НОВЫЙ СКИН'}</div>
+        <h2 style="color:${reward.cssColor}">${reward.name}</h2>
+        <p>${reward.rarityName} · ${WEAPONS[reward.weapon].name}</p>
+        <div class="reward-note">${rewardNote}</div>
+        <div class="result-actions">
+          <button class="button primary" data-action="open-case" data-case="${caseDefinition.id}">Открыть ещё · ${caseDefinition.price}</button>
+          <button class="button secondary" data-action="inventory">В инвентарь</button>
+          <button class="button secondary" data-action="menu">В меню</button>
+        </div>
+      </div>
+    </div>`, 'case-result');
+}
+
+function showSettings() {
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header">
+        <div class="eyebrow">ТАКТИКА / ПАРАМЕТРЫ</div>
+        <h1>НАСТРОЙКИ</h1>
+        <p>Изменения сохраняются в этом браузере.</p>
+      </div>
+      <div id="settings-notice" class="shop-message">${notice}</div>
+      <div class="settings-card">
+        <div class="setting">
+          <label for="sensitivity">Чувствительность мыши</label>
+          <input id="sensitivity" data-setting="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${profile.sensitivity}" />
+          <output data-output="sensitivity">× ${Number(profile.sensitivity).toFixed(1)}</output>
+        </div>
+        <div class="setting">
+          <label for="volume">Громкость</label>
+          <input id="volume" data-setting="volume" type="range" min="0" max="1" step="0.05" value="${profile.volume}" />
+          <output data-output="volume">${Math.round(profile.volume * 100)} %</output>
+        </div>
+        <div class="setting">
+          <span>Полноэкранный режим</span>
+          <label class="check-setting"><input data-setting="fullscreen" type="checkbox" ${profile.fullscreen ? 'checked' : ''} /> Включить</label>
+          <span></span>
+        </div>
+        <p class="controls-note">Управление: WASD — движение, мышь — обзор, LMB — огонь, R — перезарядка, E — действие, Esc — пауза.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
+      </div>
+      <button class="button secondary back-button" data-action="menu">← Назад</button>
+    </div>`, 'settings');
+}
+
+function showResult(result) {
+  const reward = result.kills * 100 + (result.won ? 250 : 50);
+  profile.credits += reward;
+  saveProfile();
+  currentMode = result.mode;
+  const won = result.won;
+  showMenu(`
+    <div class="menu-shell">
+      <div class="topline"></div>
+      <div class="page-header">
+        <div class="eyebrow">РЕЗУЛЬТАТ МАТЧА</div>
+        <h1>${MODES[result.mode]?.name || 'Матч'}</h1>
+      </div>
+      <div class="result-card">
+        <h2 class="${won ? 'win' : 'loss'}">${won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
+        <div class="result-mode">Счёт команды: ${result.scorePlayer} : ${result.scoreEnemy}</div>
+        <div class="result-stats">
+          <div class="stat"><strong>${result.kills}</strong><span>Убийства</span></div>
+          <div class="stat"><strong>${result.deaths}</strong><span>Смерти</span></div>
+          <div class="stat"><strong>+${reward}</strong><span>Кредитов</span></div>
+        </div>
+        <div class="result-actions">
+          <button class="button primary" data-action="replay">Играть снова</button>
+          <button class="button secondary" data-action="menu">В главное меню</button>
+        </div>
+      </div>
+    </div>`, 'result');
+}
+
+function updateHud(data) {
+  hud.mode.textContent = data.mode;
+  hud.objective.textContent = data.objective;
+  hud.score.textContent = data.score;
+  hud.health.textContent = data.alive ? data.health : '—';
+  hud.health.style.color = data.alive ? 'var(--green)' : 'var(--red)';
+  hud.weapon.textContent = data.weapon;
+  hud.ammo.textContent = data.ammo;
+  hud.message.textContent = data.message;
+}
+
+function startGame(mode) {
+  if (!MODES[mode]) return;
+  destroyGame();
+  notice = '';
+  currentMode = mode;
+  screenName = 'game';
+  menuScreen.classList.add('hidden');
+  sceneContainer.classList.remove('hidden');
+  gameUI.classList.remove('hidden');
+  pauseMenu.classList.add('hidden');
+  lockHint.classList.remove('hidden');
+  hud.mode.textContent = `Dust 2 · ${MODES[mode].name}`;
+  hud.objective.textContent = '';
+  hud.score.textContent = '';
+  hud.health.textContent = '100';
+  hud.weapon.textContent = WEAPONS[profile.selectedWeapon].shortName;
+  hud.ammo.textContent = '—';
+  hud.message.textContent = '';
+  try {
+    activeGame = new ArenaGame(sceneContainer, {
+      mode,
+      weapon: profile.selectedWeapon,
+      ownedWeapons: profile.ownedWeapons,
+      selectedSkins: profile.selectedSkins,
+      sensitivity: profile.sensitivity,
+      volume: profile.volume,
+    }, {
+      onHud: updateHud,
+      onPause: (paused) => pauseMenu.classList.toggle('hidden', !paused),
+      onExit: showMainMenu,
+      onEnd: showResult,
+      onLockChange: (locked) => lockHint.classList.toggle('hidden', locked),
+    });
+  } catch (error) {
+    console.error('Не удалось запустить веб-арену:', error);
+    activeGame?.destroy();
+    activeGame = null;
+    currentMode = '';
+    notice = 'Не удалось запустить 3D-арену. Проверь, что браузер поддерживает WebGL.';
+    showMenu(mainMenuTemplate(), 'menu');
+  }
+}
+
+menuScreen.addEventListener('click', (event) => {
+  const button = event.target.closest?.('button');
+  if (!button) return;
+  const action = button.dataset.action;
+  if (action === 'play') showModes();
+  else if (action === 'shop') { shopMessage = ''; showShop(); }
+  else if (action === 'inventory') showInventory();
+  else if (action === 'cases') { caseMessage = ''; showCases(); }
+  else if (action === 'settings') { notice = ''; showSettings(); }
+  else if (action === 'menu') showMainMenu();
+  else if (action === 'start') startGame(button.dataset.mode);
+  else if (action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
+  else if (action === 'equip-weapon') equipWeapon(button.dataset.weapon);
+  else if (action === 'equip-skin') equipSkin(button.dataset.skin);
+  else if (action === 'open-case') openCase(button.dataset.case);
+  else if (action === 'replay') startGame(currentMode);
+});
+
+menuScreen.addEventListener('input', (event) => {
+  const setting = event.target.dataset.setting;
+  if (setting === 'sensitivity') {
+    profile.sensitivity = Number(event.target.value);
+    const output = menuScreen.querySelector('[data-output="sensitivity"]');
+    if (output) output.textContent = `× ${profile.sensitivity.toFixed(1)}`;
+    saveProfile();
+  } else if (setting === 'volume') {
+    profile.volume = Number(event.target.value);
+    activeGame?.setVolume(profile.volume);
+    const output = menuScreen.querySelector('[data-output="volume"]');
+    if (output) output.textContent = `${Math.round(profile.volume * 100)} %`;
+    saveProfile();
+  }
+});
+
+menuScreen.addEventListener('change', (event) => {
+  if (event.target.dataset.setting !== 'fullscreen') return;
+  profile.fullscreen = event.target.checked;
+  saveProfile();
+  const enable = async () => {
+    try {
+      if (profile.fullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else if (!profile.fullscreen && document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      profile.fullscreen = false;
+      saveProfile();
+      event.target.checked = false;
+      notice = 'Браузер запретил полноэкранный режим.';
+      const settingsNotice = document.querySelector('#settings-notice');
+      if (settingsNotice) settingsNotice.textContent = notice;
+    }
+  };
+  enable();
+});
+
+document.addEventListener('fullscreenchange', () => {
+  profile.fullscreen = Boolean(document.fullscreenElement);
+  saveProfile();
+  const checkbox = menuScreen.querySelector('[data-setting="fullscreen"]');
+  if (checkbox) checkbox.checked = profile.fullscreen;
+});
+
+document.querySelector('#resume-button').addEventListener('click', () => activeGame?.togglePause());
+document.querySelector('#pause-exit-button').addEventListener('click', () => activeGame?.requestExit());
+
+showMainMenu();
