@@ -518,7 +518,8 @@ export class ArenaGame {
   updateWeaponModel() {
     if (!this.weaponGroup) return;
     while (this.weaponGroup.children.length) {
-      const child = this.weaponGroup.children.pop();
+      const child = this.weaponGroup.children[0];
+      this.weaponGroup.remove(child);
       this.disposeObject(child);
     }
     if (this.molotovEquipped) {
@@ -533,21 +534,110 @@ export class ArenaGame {
     }
     const data = WEAPONS[this.currentWeapon];
     const skin = getWeaponSkin(this.currentWeapon, this.selectedSkins);
-    const material = new THREE.MeshStandardMaterial({ color: skin?.color ?? data.color, roughness: 0.42, metalness: 0.35 });
-    const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x172231, roughness: 0.65, metalness: 0.25 });
-    const length = this.currentWeapon === 'rifle' ? 0.72 : 0.55;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, length), material);
-    body.position.z = -length / 2;
-    this.weaponGroup.add(body);
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.28), darkMaterial);
-    barrel.position.set(0, 0.02, -length - 0.12);
-    this.weaponGroup.add(barrel);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.25, 0.14), darkMaterial);
-    grip.position.set(0, -0.17, -0.12);
-    grip.rotation.x = -0.18;
-    this.weaponGroup.add(grip);
+    const model = this.createWeaponModel(this.currentWeapon, skin?.color ?? data.color);
+    model.rotation.y = 0.18;
+    this.weaponGroup.add(model);
     this.weaponGroup.position.set(0.32, -0.25, -0.72);
-    this.weaponGroup.scale.setScalar(0.72);
+    const modelScales = { pistol: 0.68, smg: 0.62, rifle: 0.58 };
+    this.weaponGroup.scale.setScalar(modelScales[this.currentWeapon] || modelScales.pistol);
+    const muzzlePositions = {
+      pistol: [0.23, -0.22, -1.23],
+      smg: [0.22, -0.22, -1.29],
+      rifle: [0.18, -0.22, -1.49],
+    };
+    this.muzzleFlash.position.set(...(muzzlePositions[this.currentWeapon] || muzzlePositions.pistol));
+  }
+
+  createWeaponModel(weaponId, skinColor) {
+    const group = new THREE.Group();
+    group.name = `${weaponId}-model`;
+    group.userData.weaponId = weaponId;
+    const skinMaterial = new THREE.MeshStandardMaterial({
+      color: skinColor,
+      roughness: 0.3,
+      metalness: 0.58,
+      emissive: skinColor,
+      emissiveIntensity: 0.06,
+    });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x111a26, roughness: 0.32, metalness: 0.72 });
+    const polymer = new THREE.MeshStandardMaterial({ color: 0x263441, roughness: 0.78, metalness: 0.08 });
+    const accent = new THREE.MeshStandardMaterial({ color: 0x0b1118, roughness: 0.5, metalness: 0.35 });
+    const sightMaterial = new THREE.MeshBasicMaterial({ color: 0xb9f3ff });
+    const lensMaterial = new THREE.MeshBasicMaterial({ color: 0x55c7ed });
+    const part = (geometry, material, position, rotation = [0, 0, 0]) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      mesh.rotation.set(...rotation);
+      group.add(mesh);
+      return mesh;
+    };
+    const box = (size, material, position, rotation) => part(new THREE.BoxGeometry(...size), material, position, rotation);
+    const cylinder = (radius, length, material, position, rotation = [Math.PI / 2, 0, 0], segments = 12) => (
+      part(new THREE.CylinderGeometry(radius, radius, length, segments), material, position, rotation)
+    );
+    const muzzle = (radius, position) => part(new THREE.TorusGeometry(radius, 0.012, 6, 16), darkMetal, position);
+
+    if (weaponId === 'pistol') {
+      box([0.18, 0.15, 0.58], skinMaterial, [0, 0.04, -0.30]);
+      box([0.16, 0.10, 0.48], polymer, [0, -0.07, -0.25]);
+      box([0.19, 0.035, 0.50], darkMetal, [0, 0.125, -0.30]);
+      cylinder(0.035, 0.20, darkMetal, [0, 0.035, -0.66]);
+      muzzle(0.05, [0, 0.035, -0.765]);
+      box([0.14, 0.30, 0.15], polymer, [0, -0.25, -0.08], [-0.18, 0, 0]);
+      box([0.15, 0.035, 0.16], accent, [0, -0.405, -0.08], [-0.18, 0, 0]);
+      box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.20], [-0.2, 0, 0]);
+      box([0.12, 0.025, 0.16], darkMetal, [0, -0.16, -0.22]);
+      box([0.12, 0.10, 0.025], darkMetal, [0, -0.11, -0.30]);
+      box([0.12, 0.035, 0.035], accent, [0, 0.145, -0.06]);
+      box([0.025, 0.045, 0.035], accent, [0, 0.145, -0.54]);
+      box([0.012, 0.07, 0.30], accent, [0.091, 0.04, -0.30]);
+      box([0.012, 0.07, 0.30], accent, [-0.091, 0.04, -0.30]);
+      box([0.04, 0.018, 0.018], sightMaterial, [0, 0.17, -0.54]);
+    } else if (weaponId === 'smg') {
+      box([0.20, 0.17, 0.62], skinMaterial, [0, 0.03, -0.30]);
+      box([0.16, 0.06, 0.50], darkMetal, [0, 0.14, -0.30]);
+      box([0.17, 0.14, 0.32], polymer, [0, 0.02, -0.58]);
+      cylinder(0.035, 0.30, darkMetal, [0, 0.04, -0.78]);
+      muzzle(0.05, [0, 0.04, -0.94]);
+      box([0.11, 0.11, 0.20], polymer, [0, 0.02, 0.06]);
+      box([0.13, 0.15, 0.035], accent, [0, 0.02, 0.17]);
+      box([0.13, 0.28, 0.15], polymer, [0, -0.23, -0.04], [-0.18, 0, 0]);
+      box([0.13, 0.34, 0.16], darkMetal, [0, -0.25, -0.29], [-0.12, 0, 0]);
+      box([0.14, 0.035, 0.17], skinMaterial, [0, -0.425, -0.31], [-0.12, 0, 0]);
+      box([0.09, 0.20, 0.10], polymer, [0, -0.15, -0.53], [0.15, 0, 0]);
+      box([0.08, 0.045, 0.42], accent, [0, 0.19, -0.30]);
+      box([0.12, 0.035, 0.035], accent, [0, 0.225, -0.08]);
+      box([0.025, 0.045, 0.035], accent, [0, 0.225, -0.52]);
+      box([0.012, 0.09, 0.32], accent, [0.106, 0.03, -0.30]);
+      box([0.012, 0.09, 0.32], accent, [-0.106, 0.03, -0.30]);
+      box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.18], [-0.2, 0, 0]);
+    } else {
+      box([0.20, 0.18, 0.72], skinMaterial, [0, 0.03, -0.36]);
+      box([0.10, 0.05, 0.62], darkMetal, [0, 0.15, -0.36]);
+      box([0.17, 0.15, 0.40], polymer, [0, 0.02, -0.69]);
+      cylinder(0.035, 0.46, darkMetal, [0, 0.04, -0.96]);
+      box([0.12, 0.10, 0.16], accent, [0, 0.04, -1.25]);
+      muzzle(0.055, [0, 0.04, -1.34]);
+      box([0.12, 0.12, 0.20], darkMetal, [0, 0.03, 0.06]);
+      box([0.14, 0.15, 0.20], polymer, [0, 0.02, 0.16]);
+      box([0.15, 0.17, 0.035], accent, [0, 0.02, 0.28]);
+      box([0.13, 0.28, 0.15], polymer, [0, -0.25, -0.05], [-0.18, 0, 0]);
+      box([0.14, 0.36, 0.18], darkMetal, [0, -0.27, -0.32], [-0.18, 0, 0]);
+      box([0.15, 0.035, 0.19], skinMaterial, [0, -0.45, -0.35], [-0.18, 0, 0]);
+      box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.20], [-0.2, 0, 0]);
+      box([0.012, 0.10, 0.36], accent, [0.106, 0.03, -0.36]);
+      box([0.012, 0.10, 0.36], accent, [-0.106, 0.03, -0.36]);
+      cylinder(0.065, 0.30, darkMetal, [0, 0.25, -0.36]);
+      cylinder(0.052, 0.012, lensMaterial, [0, 0.25, -0.516]);
+      cylinder(0.052, 0.012, lensMaterial, [0, 0.25, -0.204]);
+      box([0.025, 0.10, 0.05], accent, [0.055, 0.17, -0.30]);
+      box([0.025, 0.10, 0.05], accent, [-0.055, 0.17, -0.30]);
+      box([0.025, 0.10, 0.05], accent, [0.055, 0.17, -0.48]);
+      box([0.025, 0.10, 0.05], accent, [-0.055, 0.17, -0.48]);
+      box([0.025, 0.045, 0.035], accent, [0, 0.14, -0.88]);
+      box([0.04, 0.018, 0.018], sightMaterial, [0, 0.17, -0.88]);
+    }
+    return group;
   }
 
   spawnBots() {
@@ -1157,6 +1247,8 @@ export class ArenaGame {
     this.playerHitbox.position.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
     this.playerHitbox.visible = this.player.alive;
     this.weaponGroup.visible = this.player.alive;
+    const portraitTouch = this.touchDevice && this.container.clientWidth < this.container.clientHeight;
+    this.weaponGroup.position.x = portraitTouch ? 0.20 : 0.32;
     this.weaponGroup.position.y = -0.25 + bob * 0.5;
   }
 
