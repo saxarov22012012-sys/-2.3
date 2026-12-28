@@ -1,6 +1,7 @@
 import './style.css';
 import { ArenaGame } from './game.js';
 import { CASE_DEFINITIONS, MODES, SKINS, WEAPONS, WEAPON_ORDER } from './data.js';
+import { isTouchDevice, setupTouchControls } from './touchControls.js';
 import backgroundMusicUrl from './assets/audio/winter.opus?url';
 
 const sceneContainer = document.querySelector('#scene');
@@ -22,6 +23,8 @@ const hud = {
   scoreboardSummary: document.querySelector('#scoreboard-summary'),
   scoreboardRows: document.querySelector('#scoreboard-rows'),
 };
+
+document.body.classList.toggle('touch-device', isTouchDevice);
 
 const STORAGE_KEY = 'taktika-web-profile-v1';
 const defaultProfile = () => ({
@@ -121,6 +124,7 @@ function destroyGame() {
   pauseMenu.classList.add('hidden');
   lockHint.classList.add('hidden');
   hud.scoreboard.classList.add('hidden');
+  document.body.classList.remove('scoreboard-open');
 }
 
 function snowfallTemplate() {
@@ -543,6 +547,7 @@ function updateHud(data) {
   hud.message.textContent = data.message;
   const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
   hud.scoreboard.classList.toggle('hidden', !showScoreboard);
+  document.body.classList.toggle('scoreboard-open', showScoreboard);
   if (showScoreboard) renderScoreboard(data.scoreboard);
 }
 
@@ -556,7 +561,7 @@ function startGame(mode) {
   sceneContainer.classList.remove('hidden');
   gameUI.classList.remove('hidden');
   pauseMenu.classList.add('hidden');
-  lockHint.classList.remove('hidden');
+  lockHint.classList.toggle('hidden', isTouchDevice);
   hud.scoreboard.classList.add('hidden');
   hud.kills.textContent = '0';
   hud.deaths.textContent = '0';
@@ -575,12 +580,13 @@ function startGame(mode) {
       selectedSkins: profile.selectedSkins,
       sensitivity: profile.sensitivity,
       volume: profile.volume,
+      touchDevice: isTouchDevice,
     }, {
       onHud: updateHud,
       onPause: (paused) => pauseMenu.classList.toggle('hidden', !paused),
       onExit: showMainMenu,
       onEnd: showResult,
-      onLockChange: (locked) => lockHint.classList.toggle('hidden', locked),
+      onLockChange: (locked) => lockHint.classList.toggle('hidden', isTouchDevice || locked),
     });
   } catch (error) {
     console.error('Не удалось запустить веб-арену:', error);
@@ -658,4 +664,5 @@ document.addEventListener('fullscreenchange', () => {
 document.querySelector('#resume-button').addEventListener('click', () => activeGame?.togglePause());
 document.querySelector('#pause-exit-button').addEventListener('click', () => activeGame?.requestExit());
 
+setupTouchControls(() => activeGame);
 showMainMenu();

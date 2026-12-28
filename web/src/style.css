@@ -331,6 +331,25 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-controls { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; color: rgba(188, 207, 225, 0.7); font-size: 11px; text-align: center; }
 .lock-hint { position: absolute; left: 50%; bottom: 102px; transform: translateX(-50%); width: min(680px, 85%); text-align: center; color: rgba(210, 225, 240, 0.72); font-size: 12px; line-height: 1.4; }
 
+.touch-controls { display: none; position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+body.touch-device .touch-controls { display: block; }
+body.touch-device .hud-controls { display: none; }
+body.scoreboard-open .touch-controls { visibility: hidden; }
+.touch-look { position: absolute; top: 140px; right: 0; bottom: 190px; width: 58%; pointer-events: auto; touch-action: none; }
+.touch-look span { position: absolute; top: 8px; right: 16px; color: rgba(210, 225, 240, 0.35); font-size: 12px; pointer-events: none; }
+.touch-joystick { position: absolute; z-index: 2; left: 20px; bottom: 110px; width: 112px; height: 112px; border: 1px solid rgba(130, 180, 215, 0.35); border-radius: 50%; background: rgba(4, 12, 22, 0.42); pointer-events: auto; touch-action: none; }
+.touch-joystick-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border: 1px solid rgba(85, 199, 237, 0.65); border-radius: 50%; background: rgba(85, 199, 237, 0.28); box-shadow: 0 0 20px rgba(85, 199, 237, 0.12); }
+.touch-button { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; width: 58px; height: 58px; padding: 0; border: 1px solid rgba(130, 180, 215, 0.35); border-radius: 50%; color: #edf4ff; background: rgba(4, 12, 22, 0.68); font-size: 18px; font-weight: 750; pointer-events: auto; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.touch-button:active { background: rgba(85, 199, 237, 0.35); transform: scale(0.96); }
+.touch-pause { top: 84px; right: 16px; z-index: 3; width: 44px; height: 44px; }
+.touch-score { right: 110px; bottom: 200px; font-size: 12px; }
+.touch-reload { right: 20px; bottom: 200px; }
+.touch-interact { left: 20px; bottom: 230px; }
+.touch-jump { right: 110px; bottom: 110px; }
+.touch-fire { right: 20px; bottom: 110px; width: 76px; height: 76px; border-color: rgba(245, 163, 75, 0.55); background: rgba(245, 163, 75, 0.22); font-size: 14px; }
+.scoreboard-close { display: none; margin: 16px auto 0; pointer-events: auto; }
+body.touch-device .scoreboard-close { display: block; }
+
 .scoreboard { position: fixed; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2, 7, 14, 0.64); pointer-events: none; backdrop-filter: blur(4px); }
 .scoreboard-card { width: min(760px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-light); box-shadow: 0 25px 90px rgba(0,0,0,0.5); }
 .scoreboard-card h2 { margin: 0 0 8px; font-size: 32px; }
@@ -345,6 +364,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .scoreboard-table tr.team-1 td:first-child { color: #ff9a91; }
 .scoreboard-table tr.team-0 td:first-child { color: #8bd8ff; }
 .scoreboard-hint { margin: 18px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+.scoreboard-hint-touch { display: none; }
+body.touch-device .scoreboard-hint-desktop { display: none; }
+body.touch-device .scoreboard-hint-touch { display: inline; }
 
 .pause-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(2, 7, 14, 0.82); pointer-events: auto; backdrop-filter: blur(7px); }
 .pause-card { width: min(390px, calc(100% - 40px)); padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-light); text-align: center; box-shadow: 0 25px 90px rgba(0,0,0,0.45); }
@@ -402,4 +424,34 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   .scoreboard-table th:nth-child(4), .scoreboard-table td:nth-child(4) { width: 18%; }
   .scoreboard-table th:nth-child(5), .scoreboard-table td:nth-child(5) { width: 21%; }
   .scoreboard-hint { font-size: 11px; }
+  body.touch-device .hud-score { top: 160px; right: auto; bottom: auto; left: 12px; font-size: 18px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-device .hud-top-left { top: 10px; left: 12px; width: calc(100% - 220px); padding: 10px 12px; }
+  body.touch-device .hud-mode { font-size: 16px; }
+  body.touch-device .hud-objective { margin-top: 4px; font-size: 12px; line-height: 1.25; }
+  body.touch-device .hud-stats { margin-top: 6px; gap: 6px 12px; font-size: 11px; }
+  body.touch-device .hud-stats strong { font-size: 13px; }
+  body.touch-device .hud-score { top: 14px; right: 76px; bottom: auto; left: auto; font-size: 18px; }
+  body.touch-device .hud-health { left: 12px; bottom: 16px; width: 145px; padding: 10px 12px; }
+  body.touch-device .hud-ammo { right: 12px; bottom: 16px; min-width: 155px; padding: 10px 12px; }
+  body.touch-device .hud-health-value { font-size: 26px; }
+  body.touch-device .hud-ammo-value { font-size: 24px; }
+
+  .touch-look { top: 120px; bottom: 100px; }
+  .touch-joystick { left: 16px; bottom: 100px; width: 96px; height: 96px; }
+  .touch-joystick-knob { width: 40px; height: 40px; margin: -20px; }
+  .touch-button { width: 48px; height: 48px; font-size: 16px; }
+  .touch-pause { top: 12px; right: 16px; width: 44px; height: 44px; }
+  .touch-interact { left: 120px; bottom: 100px; }
+  .touch-score { right: 92px; bottom: 172px; font-size: 11px; }
+  .touch-reload { right: 16px; bottom: 172px; }
+  .touch-jump { right: 92px; bottom: 100px; }
+  .touch-fire { right: 16px; bottom: 100px; width: 64px; height: 64px; font-size: 13px; }
+}
+
+@media (max-width: 360px) {
+  .hud-health { width: 135px; }
+  .hud-ammo { min-width: 145px; }
 }
