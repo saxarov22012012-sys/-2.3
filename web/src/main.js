@@ -90,6 +90,20 @@ function destroyGame() {
   lockHint.classList.add('hidden');
 }
 
+function snowfallTemplate() {
+  const flakes = Array.from({ length: 30 }, (_, index) => {
+    const left = (index * 47 + 13) % 100;
+    const size = 8 + (index % 4) * 3;
+    const duration = 9 + (index % 5) * 2;
+    const delay = -((index % 9) * 1.4);
+    const drift = index % 2 === 0 ? 28 : -28;
+    const reverseDrift = -drift;
+    const symbol = index % 4 === 0 ? '✦' : '❄';
+    return `<span class="snowflake" style="--left:${left}%;--size:${size}px;--duration:${duration}s;--delay:${delay}s;--drift:${drift}px;--drift-reverse:${reverseDrift}px">${symbol}</span>`;
+  }).join('');
+  return `<div class="snowfall" aria-hidden="true">${flakes}</div>`;
+}
+
 function showMenu(content, name) {
   destroyGame();
   screenName = name;
@@ -97,6 +111,7 @@ function showMenu(content, name) {
   gameUI.classList.add('hidden');
   menuScreen.classList.remove('hidden');
   menuScreen.innerHTML = content;
+  menuScreen.insertAdjacentHTML('afterbegin', snowfallTemplate());
   menuScreen.scrollTop = 0;
 }
 

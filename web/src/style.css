@@ -42,7 +42,40 @@ button { -webkit-tap-highlight-color: transparent; }
   background-position: 0 0, 0 0, 0 0, 0 0, 41px 67px, 83px 29px, 0 0;
 }
 
-.menu-shell { width: min(1180px, 100%); min-height: 100%; margin: 0 auto; padding: 42px 58px 30px; display: flex; flex-direction: column; }
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.snowflake {
+  position: absolute;
+  top: 0;
+  left: var(--left);
+  color: rgba(255, 255, 255, 0.82);
+  font-family: "Segoe UI Symbol", Arial, sans-serif;
+  font-size: var(--size);
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.35);
+  animation: snowfall-fall var(--duration) linear infinite, snowfall-sway 3s ease-in-out infinite alternate;
+  animation-delay: var(--delay), var(--delay);
+  will-change: transform;
+}
+.snowflake:nth-child(3n) { color: rgba(255, 209, 102, 0.72); }
+@keyframes snowfall-fall {
+  from { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  to { transform: translate3d(0, 115vh, 0) rotate(360deg); }
+}
+@keyframes snowfall-sway {
+  from { margin-left: var(--drift-reverse); }
+  to { margin-left: var(--drift); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowflake { animation: none; display: none; }
+}
+
+.menu-shell { position: relative; z-index: 1; width: min(1180px, 100%); min-height: 100%; margin: 0 auto; padding: 42px 58px 30px; display: flex; flex-direction: column; }
 .topline {
   height: 6px;
   margin: -42px -58px 42px;
