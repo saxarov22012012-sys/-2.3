@@ -99,7 +99,7 @@ export class ArenaGame {
     this.bombSite = this.bombSites[0].position;
     this.bombSiteId = 'A';
     this.bombPlanted = false;
-    this.bombTimer = 45;
+    this.bombTimer = MODES.bomb.bombTime;
     this.defuseProgress = 0;
     this.bombMesh = null;
     this.molotovCount = MOLOTOV.count;
@@ -136,7 +136,11 @@ export class ArenaGame {
     this.deaths = 0;
     this.scorePlayer = 0;
     this.scoreEnemy = 0;
-    this.timeLeft = this.mode === 'bomb' ? 90 : this.mode === 'arms' ? 300 : 180;
+    this.totalRounds = this.mode === 'bomb' ? MODES.bomb.rounds : 1;
+    this.roundNumber = 1;
+    this.roundActive = true;
+    this.roundTransitionTimer = 0;
+    this.timeLeft = this.mode === 'bomb' ? MODES.bomb.roundTime : this.mode === 'arms' ? 300 : 180;
     this.message = '';
     this.messageTimer = 0;
     this.hudTimer = 0;
@@ -969,7 +973,7 @@ export class ArenaGame {
   }
 
   toggleMolotov() {
-    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.scoreboardVisible) return;
     if (!this.molotovEquipped && this.molotovCount <= 0) {
       this.showMessage('Молотов закончились', 1.5);
       return;
@@ -985,7 +989,7 @@ export class ArenaGame {
   }
 
   switchWeapon(weaponId) {
-    if (!this.running || this.paused || !this.player.alive || this.mode === 'arms') return;
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.mode === 'arms') return;
     if (!this.ownedWeapons.includes(weaponId) || !WEAPONS[weaponId]) return;
     this.currentWeapon = weaponId;
     this.resetWeapon();
@@ -994,7 +998,7 @@ export class ArenaGame {
   }
 
   startReload() {
-    if (!this.running || this.paused || !this.player.alive || this.reloading || this.molotovEquipped) return;
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.reloading || this.molotovEquipped) return;
     const data = WEAPONS[this.currentWeapon];
     if (this.ammo >= data.magazine || this.reserve <= 0) return;
     this.reloading = true;
@@ -1012,6 +1016,7 @@ export class ArenaGame {
   }
 
   shoot() {
+    if (!this.roundActive) return;
     if (this.molotovEquipped) {
       this.throwMolotov();
       return;
@@ -1088,7 +1093,7 @@ export class ArenaGame {
   }
 
   throwMolotov() {
-    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible || this.molotovCooldown > 0) return;
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.scoreboardVisible || this.molotovCooldown > 0) return;
     if (this.molotovCount <= 0) {
       this.showMessage('Молотов закончились', 1.5);
       return;
@@ -1261,7 +1266,7 @@ export class ArenaGame {
       if (pool.tick <= 0) {
         pool.tick += MOLOTOV.damageTick;
         this.applyFireDamage(pool);
-        if (!this.running) return;
+        if (!this.running || !this.roundActive) return;
       }
     }
   }
@@ -1272,11 +1277,11 @@ export class ArenaGame {
       && Math.abs(position.y - pool.position.y) < 1.25
     );
     for (const bot of this.bots) {
-      if (!this.running) return;
+      if (!this.running || !this.roundActive) return;
       if (bot.dead || bot.team === 0 || !inFire(bot.group.position)) continue;
       this.damageBot(bot, 7, 'player');
     }
-    if (this.running && this.player.alive && inFire(this.player.position)) {
+    if (this.running && this.roundActive && this.player.alive && inFire(this.player.position)) {
       this.damagePlayer(5, 'fire');
     }
   }
@@ -1315,7 +1320,7 @@ export class ArenaGame {
   }
 
   botFire(bot, target) {
-    if (!this.running || this.paused || !this.isTargetValid(target)) return;
+    if (!this.running || this.paused || !this.roundActive || !this.isTargetValid(target)) return;
     bot.weaponRecoil = Math.min(1.5, (bot.weaponRecoil || 0) + 1);
     this.playTone('bot');
     const origin = bot.group.position.clone().add(new THREE.Vector3(0, 1.2, 0));
@@ -1548,7 +1553,7 @@ export class ArenaGame {
         this.botFire(bot, target);
         bot.cooldown = rand(0.65, 1.1);
       }
-      if (!this.running) return;
+      if (!this.running || !this.roundActive) return;
     }
   }
 
@@ -1581,7 +1586,7 @@ export class ArenaGame {
   }
 
   damageBot(bot, amount, attacker) {
-    if (bot.dead || !this.running) return;
+    if (bot.dead || !this.running || !this.roundActive) return;
     bot.health -= amount;
     if (bot.health <= 0) {
       bot.health = 0;
@@ -1622,14 +1627,14 @@ export class ArenaGame {
   }
 
   damagePlayer(amount, attacker) {
-    if (!this.player.alive || !this.running) return;
+    if (!this.player.alive || !this.running || !this.roundActive) return;
     this.player.health = Math.max(0, this.player.health - amount);
     if (this.player.health <= 0) this.onPlayerKilled(attacker);
     this.emitHud();
   }
 
   onPlayerKilled(attacker) {
-    if (!this.player.alive) return;
+    if (!this.player.alive || !this.roundActive) return;
     this.player.alive = false;
     this.player.health = 0;
     this.deaths += 1;
@@ -1646,7 +1651,7 @@ export class ArenaGame {
       if (!this.running) return;
     }
     if (this.mode === 'bomb') {
-      this.endGame(false);
+      this.finishBombRound(false);
       return;
     }
     this.playerRespawnTimer = 2.5;
@@ -1686,6 +1691,94 @@ export class ArenaGame {
     bot.weaponRecoil = 0;
   }
 
+  finishBombRound(won) {
+    if (this.mode !== 'bomb' || !this.running || !this.roundActive) return;
+    this.roundActive = false;
+    this.setScoreboardVisible(false);
+    this.resetTouchInput();
+    this.keys = Object.create(null);
+    this.mouseDown = false;
+    this.dragging = false;
+    this.clearGrenades();
+    if (won) this.scorePlayer += 1;
+    else this.scoreEnemy += 1;
+
+    if (this.roundNumber >= this.totalRounds) {
+      const draw = this.scorePlayer === this.scoreEnemy;
+      this.endGame(this.scorePlayer > this.scoreEnemy, draw);
+      return;
+    }
+    this.roundTransitionTimer = MODES.bomb.roundTransition;
+    this.showMessage(
+      `Раунд ${this.roundNumber}: ${won ? 'победа' : 'поражение'}. Следующий раунд через ${MODES.bomb.roundTransition} секунды.`,
+      MODES.bomb.roundTransition,
+    );
+  }
+
+  startNextBombRound() {
+    if (this.mode !== 'bomb' || !this.running || this.roundActive || this.roundNumber >= this.totalRounds) return;
+    this.roundNumber += 1;
+    this.roundActive = true;
+    this.roundTransitionTimer = 0;
+    this.resetBombRound();
+    this.showMessage(`Раунд ${this.roundNumber} / ${this.totalRounds}`, 2);
+  }
+
+  resetBombRound() {
+    this.clearGrenades();
+    this.resetTouchInput();
+    this.keys = Object.create(null);
+    this.mouseDown = false;
+    this.dragging = false;
+    if (this.bombMesh) {
+      this.world.remove(this.bombMesh);
+      this.disposeObject(this.bombMesh);
+      this.bombMesh = null;
+    }
+    this.bombPlanted = false;
+    this.bombSite = this.bombSites[0].position;
+    this.bombSiteId = 'A';
+    this.bombTimer = MODES.bomb.bombTime;
+    this.defuseProgress = 0;
+    this.timeLeft = MODES.bomb.roundTime;
+    this.playerRespawnTimer = 0;
+    this.player.alive = true;
+    this.player.health = 100;
+    this.player.position.copy(this.playerSpawn);
+    this.player.yaw = 0;
+    this.player.pitch = 0;
+    this.player.verticalVelocity = 0;
+    this.player.onGround = true;
+    this.playerHitbox.visible = true;
+    this.weaponGroup.visible = true;
+    this.inputLock = 0.5;
+    this.molotovCount = MOLOTOV.count;
+    this.molotovCooldown = 0;
+    this.flashTimer = 0;
+    this.muzzleFlash.visible = false;
+    this.resetWeapon();
+
+    for (const bot of this.bots) {
+      bot.dead = false;
+      bot.health = 100;
+      bot.deathTimer = 0;
+      bot.respawnTimer = 0;
+      bot.group.visible = true;
+      bot.group.position.copy(bot.spawn);
+      bot.group.rotation.set(0, 0, 0);
+      bot.target = null;
+      bot.think = 0;
+      bot.cooldown = rand(0.3, 1);
+      bot.avoidanceTimer = 0;
+      bot.avoidanceSign = 1;
+      bot.weaponRecoil = 0;
+      this.playBotAnimation(bot, 'idle');
+      this.updateBotWeapon(bot);
+    }
+    this.updateCamera();
+    this.emitHud();
+  }
+
   checkTdmScore() {
     if (this.scorePlayer >= 20) this.endGame(true);
     else if (this.scoreEnemy >= 20) this.endGame(false);
@@ -1698,12 +1791,16 @@ export class ArenaGame {
   }
 
   timeExpired() {
+    if (this.mode === 'bomb') {
+      this.finishBombRound(false);
+      return;
+    }
     if ((this.mode === 'tdm' || this.mode === 'duel') && this.scorePlayer > this.scoreEnemy) this.endGame(true);
     else this.endGame(false);
   }
 
   interact() {
-    if (this.mode !== 'bomb' || !this.running || this.paused || !this.player.alive) return;
+    if (this.mode !== 'bomb' || !this.running || this.paused || !this.roundActive || !this.player.alive) return;
     if (this.bombPlanted) {
       const distance = distance2D(this.player.position, this.bombSite);
       this.showMessage(distance < 3.5 ? 'Бомба уже заложена. Защищай зону!' : 'Подойди к заложенной бомбе.', 2);
@@ -1714,10 +1811,10 @@ export class ArenaGame {
       this.bombSite = nearbySite.position;
       this.bombSiteId = nearbySite.id;
       this.bombPlanted = true;
-      this.bombTimer = 45;
+      this.bombTimer = MODES.bomb.bombTime;
       this.defuseProgress = 0;
       this.createBomb();
-      this.showMessage(`Бомба заложена в зоне ${nearbySite.id}! Защищай 45 секунд.`, 4);
+      this.showMessage(`Бомба заложена в зоне ${nearbySite.id}! Защищай ${MODES.bomb.bombTime} секунд.`, 4);
     } else {
       this.showMessage('Подойди к зоне A или B и нажми E.', 2);
     }
@@ -1742,12 +1839,12 @@ export class ArenaGame {
     }
     if (!this.bombPlanted) {
       this.timeLeft -= dt;
-      if (this.timeLeft <= 0) this.endGame(false);
+      if (this.timeLeft <= 0) this.finishBombRound(false);
       return;
     }
     this.bombTimer -= dt;
     if (this.bombTimer <= 0) {
-      this.endGame(true);
+      this.finishBombRound(true);
       return;
     }
     const defusing = this.bots.some((bot) => (
@@ -1755,13 +1852,24 @@ export class ArenaGame {
     ));
     if (defusing) {
       this.defuseProgress += dt;
-      if (this.defuseProgress >= 4) this.endGame(false);
+      if (this.defuseProgress >= MODES.bomb.defuseTime) this.finishBombRound(false);
     } else {
       this.defuseProgress = Math.max(0, this.defuseProgress - dt);
     }
   }
 
   update(dt) {
+    if (!this.roundActive) {
+      this.roundTransitionTimer = Math.max(0, this.roundTransitionTimer - dt);
+      this.updateCamera();
+      this.hudTimer -= dt;
+      if (this.hudTimer <= 0) {
+        this.emitHud();
+        this.hudTimer = 0.1;
+      }
+      if (this.roundTransitionTimer === 0) this.startNextBombRound();
+      return;
+    }
     this.inputLock = Math.max(0, this.inputLock - dt);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
     this.molotovCooldown = Math.max(0, this.molotovCooldown - dt);
@@ -1776,12 +1884,12 @@ export class ArenaGame {
 
     this.updateProjectiles(dt);
     this.updateFirePools(dt);
-    if (!this.running) return;
+    if (!this.running || !this.roundActive) return;
     this.updatePlayer(dt);
     this.updateBots(dt);
-    if (!this.running) return;
+    if (!this.running || !this.roundActive) return;
     this.updateMode(dt);
-    if (!this.running) return;
+    if (!this.running || !this.roundActive) return;
 
     if (!this.player.alive) {
       this.playerRespawnTimer -= dt;
@@ -1853,6 +1961,8 @@ export class ArenaGame {
       mode: MODES[this.mode].name,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      roundNumber: this.roundNumber,
+      totalRounds: this.totalRounds,
       timeLeft: formatTime(this.timeLeft),
       rows,
     };
@@ -1862,11 +1972,15 @@ export class ArenaGame {
     let objective = '';
     let score = '';
     if (this.mode === 'bomb') {
-      if (this.bombPlanted) {
-        objective = `Зона ${this.bombSiteId}: защищи бомбу от разминирования.`;
+      const roundLabel = `Раунд ${this.roundNumber}/${this.totalRounds} · ${this.scorePlayer}:${this.scoreEnemy}`;
+      if (!this.roundActive) {
+        objective = `Раунд ${this.roundNumber} завершён. Следующий раунд через ${Math.max(0, Math.ceil(this.roundTransitionTimer))} с.`;
+        score = `${this.scorePlayer}:${this.scoreEnemy}`;
+      } else if (this.bombPlanted) {
+        objective = `${roundLabel}. Зона ${this.bombSiteId}: защищи бомбу от разминирования.`;
         score = `ВЗРЫВ ${formatTime(this.bombTimer)}`;
       } else {
-        objective = 'Dust 2: выбери зону A или B и нажми E рядом с ней.';
+        objective = `${roundLabel}. Выбери зону A или B и нажми E.`;
         score = `ЗАКЛАДКА ${formatTime(this.timeLeft)}`;
       }
     } else if (this.mode === 'tdm' || this.mode === 'duel') {
@@ -1894,6 +2008,10 @@ export class ArenaGame {
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      roundNumber: this.roundNumber,
+      totalRounds: this.totalRounds,
+      roundActive: this.roundActive,
+      roundTransitionTimer: this.roundTransitionTimer,
       scoreboardVisible: this.scoreboardVisible,
       scoreboard: this.scoreboardVisible ? this.getScoreboardData() : null,
     };
@@ -1926,8 +2044,9 @@ export class ArenaGame {
     this.callbacks.onExit?.();
   }
 
-  endGame(won) {
+  endGame(won, draw = false) {
     if (!this.running) return;
+    this.roundActive = false;
     this.setScoreboardVisible(false);
     this.resetTouchInput();
     this.clearGrenades();
@@ -1936,11 +2055,14 @@ export class ArenaGame {
     this.exitLock();
     this.callbacks.onEnd?.({
       won,
+      draw,
       mode: this.mode,
       kills: this.kills,
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      roundNumber: this.roundNumber,
+      totalRounds: this.totalRounds,
     });
   }
 

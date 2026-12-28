@@ -200,6 +200,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .result-card h2 { font-size: 48px; margin: 0 0 12px; }
 .result-card h2.win { color: var(--green); }
 .result-card h2.loss { color: var(--red); }
+.result-card h2.draw { color: var(--orange); }
 .result-card .result-mode { color: var(--muted); font-size: 19px; }
 .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0; }
 .stat { background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }

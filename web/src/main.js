@@ -490,6 +490,8 @@ function showResult(result) {
   saveProfile();
   currentMode = result.mode;
   const won = result.won;
+  const draw = Boolean(result.draw);
+  const scoreLabel = result.mode === 'duel' ? 'Счёт дуэли' : result.mode === 'bomb' ? 'Счёт раундов' : 'Счёт команды';
   showMenu(`
     <div class="menu-shell">
       <div class="topline"></div>
@@ -498,8 +500,8 @@ function showResult(result) {
         <h1>${MODES[result.mode]?.name || 'Матч'}</h1>
       </div>
       <div class="result-card">
-        <h2 class="${won ? 'win' : 'loss'}">${won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
-        <div class="result-mode">${result.mode === 'duel' ? 'Счёт дуэли' : 'Счёт команды'}: ${result.scorePlayer} : ${result.scoreEnemy}</div>
+        <h2 class="${draw ? 'draw' : won ? 'win' : 'loss'}">${draw ? 'НИЧЬЯ' : won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
+        <div class="result-mode">${scoreLabel}: ${result.scorePlayer} : ${result.scoreEnemy}</div>
         <div class="result-stats">
           <div class="stat"><strong>${result.kills}</strong><span>Убийства</span></div>
           <div class="stat"><strong>${result.deaths}</strong><span>Смерти</span></div>
@@ -514,7 +516,8 @@ function showResult(result) {
 }
 
 function renderScoreboard(data) {
-  hud.scoreboardSummary.textContent = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy} · ${data.timeLeft}`;
+  const round = data.totalRounds > 1 ? ` · раунд ${data.roundNumber}/${data.totalRounds}` : '';
+  hud.scoreboardSummary.textContent = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy}${round} · ${data.timeLeft}`;
   const rows = data.rows.map((row) => {
     const tableRow = document.createElement('tr');
     tableRow.className = `${row.isPlayer ? 'is-player ' : ''}team-${row.team}`;
