@@ -1,6 +1,7 @@
 import './style.css';
 import { ArenaGame } from './game.js';
 import { CASE_DEFINITIONS, MODES, SKINS, WEAPONS, WEAPON_ORDER } from './data.js';
+import backgroundMusicUrl from './assets/audio/winter.opus?url';
 
 const sceneContainer = document.querySelector('#scene');
 const menuScreen = document.querySelector('#menu-screen');
@@ -72,6 +73,32 @@ let screenName = 'menu';
 let shopMessage = '';
 let caseMessage = '';
 let notice = '';
+const backgroundMusic = new Audio(backgroundMusicUrl);
+backgroundMusic.loop = true;
+backgroundMusic.preload = 'auto';
+backgroundMusic.volume = 0.18 * profile.volume;
+let musicEnabled = false;
+
+function updateMusicButton() {
+  const button = menuScreen.querySelector('[data-action="toggle-music"]');
+  if (!button) return;
+  button.textContent = musicEnabled ? '⏸ Музыка вкл.' : '▶︎ Музыка';
+  button.setAttribute('aria-pressed', String(musicEnabled));
+}
+
+function setMusicEnabled(enabled) {
+  musicEnabled = enabled;
+  if (enabled) {
+    backgroundMusic.play().catch(() => {
+      musicEnabled = false;
+      updateMusicButton();
+      notice = 'Браузер не разрешил воспроизведение музыки.';
+    });
+  } else {
+    backgroundMusic.pause();
+  }
+  updateMusicButton();
+}
 
 function saveProfile() {
   try {
@@ -136,6 +163,7 @@ function showMenu(content, name) {
   menuScreen.querySelectorAll('.topline').forEach((line) => {
     line.innerHTML = garlandTemplate();
   });
+  updateMusicButton();
   menuScreen.insertAdjacentHTML('afterbegin', snowfallTemplate());
   menuScreen.scrollTop = 0;
 }
@@ -150,7 +178,10 @@ function mainMenuTemplate() {
           <h1>Counter Strike 2.33 <span>WEB</span></h1>
           <p>Выбирай режим. Стреляй. Побеждай.</p>
         </div>
-        <div class="version">BROWSER BUILD · v0.1</div>
+        <div class="version">
+          <button class="button music-button" data-action="toggle-music" aria-pressed="false" title="Winter — Alexander Nakarada · CC BY 4.0">▶︎ Музыка</button>
+          <span>BROWSER BUILD · v0.1</span>
+        </div>
       </div>
       ${notice ? `<div class="shop-message">${notice}</div>` : ''}
       <div class="menu-grid">
@@ -178,6 +209,10 @@ function mainMenuTemplate() {
       <div class="menu-footer">
         <span class="credits">Кредиты: ${profile.credits} · Оружие: ${selected.shortName}</span>
         <span>HTML5 · Three.js · без установки Godot</span>
+        <span class="music-credit">
+          Музыка: <a href="https://alexandernakarada.bandcamp.com/track/winter" target="_blank" rel="noopener noreferrer">Winter — Alexander Nakarada</a> ·
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+        </span>
       </div>
     </div>`;
 }
@@ -503,6 +538,7 @@ menuScreen.addEventListener('click', (event) => {
   if (!button) return;
   const action = button.dataset.action;
   if (action === 'play') showModes();
+  else if (action === 'toggle-music') setMusicEnabled(!musicEnabled);
   else if (action === 'shop') { shopMessage = ''; showShop(); }
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
@@ -526,6 +562,7 @@ menuScreen.addEventListener('input', (event) => {
   } else if (setting === 'volume') {
     profile.volume = Number(event.target.value);
     activeGame?.setVolume(profile.volume);
+    backgroundMusic.volume = 0.18 * profile.volume;
     const output = menuScreen.querySelector('[data-output="volume"]');
     if (output) output.textContent = `${Math.round(profile.volume * 100)} %`;
     saveProfile();
