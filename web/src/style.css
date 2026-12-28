@@ -269,6 +269,35 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .weapon-card-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .weapon-card-stats span { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
 .weapon-card-stats strong { color: var(--card-color); font-size: 15px; }
+.weapon-card {
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(25, 39, 58, 0.98), rgba(5, 13, 24, 0.98));
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.weapon-card::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--card-color), transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.weapon-card:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px var(--card-color), 0 20px 48px rgba(0, 0, 0, 0.36); }
+.weapon-card.equipped { box-shadow: 0 0 0 1px var(--card-color), 0 0 28px rgba(255, 255, 255, 0.06), 0 18px 42px rgba(0, 0, 0, 0.3); }
+.weapon-card .collection-card-art { background: linear-gradient(135deg, #263e58, #07111f 75%); }
+.weapon-card .collection-card-art::before { opacity: 0.46; background: radial-gradient(circle at 78% 18%, var(--card-color), transparent 55%), repeating-linear-gradient(135deg, transparent 0 16px, rgba(255, 255, 255, 0.09) 16px 17px); }
+.weapon-card .collection-card-art::after { border-style: dashed; opacity: 0.5; }
+.weapon-card .collection-card-art-weapon { letter-spacing: 0.1em; text-shadow: 0 0 12px var(--card-color), 0 0 32px var(--card-color); }
+.weapon-card .collection-card-title { letter-spacing: 0.02em; }
+.weapon-card .weapon-type-badge { background: rgba(255, 255, 255, 0.07); box-shadow: 0 0 14px rgba(255, 255, 255, 0.04); }
+.weapon-card .weapon-card-stats span { background: rgba(255, 255, 255, 0.06); }
+.weapon-card .collection-card-button { border-color: var(--card-color); color: var(--card-color); background: rgba(255, 255, 255, 0.04); }
+.weapon-card .collection-card-button.primary { color: #07101d; background: var(--card-color); }
+.weapon-card .collection-card-button:not(:disabled):hover { color: #07101d; background: var(--card-color); }
 .inventory-empty { grid-column: 1 / -1; padding: 24px; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
 .back-actions { margin-top: 28px; }
 .case-card { display: grid; grid-template-columns: 1fr 210px; gap: 24px; align-items: center; padding: 24px; background: linear-gradient(120deg, rgba(38, 47, 54, 0.96), var(--panel)); border: 1px solid rgba(220, 184, 116, 0.35); border-radius: 14px; }
