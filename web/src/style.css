@@ -31,12 +31,24 @@ button { -webkit-tap-highlight-color: transparent; }
   z-index: 10;
   overflow: auto;
   background:
-    linear-gradient(115deg, rgba(7, 16, 29, 0.97), rgba(7, 16, 29, 0.82)),
-    radial-gradient(circle at 80% 20%, rgba(40, 110, 150, 0.25), transparent 45%);
+    radial-gradient(circle at 12% 18%, rgba(255, 209, 102, 0.16), transparent 28%),
+    radial-gradient(circle at 88% 12%, rgba(101, 221, 164, 0.14), transparent 30%),
+    radial-gradient(circle at 75% 85%, rgba(178, 140, 255, 0.12), transparent 32%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.62) 1px, transparent 2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.38) 0, rgba(255, 255, 255, 0.38) 1px, transparent 1.8px),
+    radial-gradient(circle, rgba(255, 209, 102, 0.42) 0, rgba(255, 209, 102, 0.42) 1px, transparent 2px),
+    linear-gradient(135deg, rgba(4, 18, 38, 0.98), rgba(10, 35, 58, 0.94));
+  background-size: auto, auto, auto, 97px 97px, 149px 149px, 211px 211px, auto;
+  background-position: 0 0, 0 0, 0 0, 0 0, 41px 67px, 83px 29px, 0 0;
 }
 
 .menu-shell { width: min(1180px, 100%); min-height: 100%; margin: 0 auto; padding: 42px 58px 30px; display: flex; flex-direction: column; }
-.topline { height: 5px; margin: -42px -58px 42px; background: linear-gradient(90deg, var(--cyan), #397ca4 55%, transparent); }
+.topline {
+  height: 6px;
+  margin: -42px -58px 42px;
+  background: linear-gradient(90deg, #ff6b6b, #ffd166 22%, #65dda4 45%, #55c7ed 68%, #b28cff 86%, transparent);
+  box-shadow: 0 0 18px rgba(85, 199, 237, 0.35);
+}
 .brand-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .brand h1 { margin: 0; font-size: clamp(38px, 5vw, 62px); line-height: 1; letter-spacing: 0.08em; font-weight: 900; }
 .brand h1 span { color: var(--cyan); font-size: 0.42em; letter-spacing: 0.16em; vertical-align: middle; margin-left: 12px; }
