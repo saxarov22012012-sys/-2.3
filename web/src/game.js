@@ -21,6 +21,12 @@ const WEAPON_VIEWS = {
   smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
   rifle: { x: 0.32, y: -0.35, z: -1.05, scale: 0.70, yaw: 0.45 },
 };
+const BOT_WEAPON_IDS = ['pistol', 'smg', 'rifle'];
+const BOT_WEAPON_LAYOUTS = {
+  pistol: { scale: 0.65, position: [0, -0.15, -0.15] },
+  smg: { scale: 0.58, position: [0, -0.15, -0.15] },
+  rifle: { scale: 0.50, position: [0, -0.15, -0.15] },
+};
 
 function disposeMaterial(material) {
   const ownedSlots = material.userData?.taktikaOwnedTextureSlots;
@@ -753,11 +759,17 @@ export class ArenaGame {
   }
 
   spawnBot(team, position) {
+    const botId = ++this.botId;
     const bot = {
-      id: ++this.botId,
+      id: botId,
       team,
       group: new THREE.Group(),
       meshes: [],
+      weaponId: BOT_WEAPON_IDS[(botId - 1) % BOT_WEAPON_IDS.length],
+      weapon: null,
+      weaponAnchor: null,
+      weaponHand: null,
+      weaponRequest: 0,
       health: 100,
       kills: 0,
       deaths: 0,
@@ -825,6 +837,12 @@ export class ArenaGame {
     bot.model = model;
     bot.animator = new CharacterAnimator(model, animations);
     bot.group.add(model);
+
+    let rightHand = null;
+    model.traverse((object) => {
+      if (!rightHand && object.isBone && object.name.includes('RightHand')) rightHand = object;
+    });
+    if (rightHand) this.attachBotWeapon(bot, rightHand);
     this.playBotAnimation(bot, bot.dead ? 'death' : 'idle', bot.dead);
 
     // Keep the original meshes as raycast hitboxes, but hide their fallback art.
@@ -836,6 +854,74 @@ export class ArenaGame {
       material.needsUpdate = true;
     }
     this.characterModelLoads += 1;
+  }
+
+  attachBotWeapon(bot, hand) {
+    const layout = BOT_WEAPON_LAYOUTS[bot.weaponId] || BOT_WEAPON_LAYOUTS.pistol;
+    const anchor = new THREE.Group();
+    anchor.name = 'bot-weapon-anchor';
+    anchor.position.set(...layout.position);
+    hand.add(anchor);
+    bot.weaponHand = hand;
+    bot.weaponAnchor = anchor;
+
+    const request = ++bot.weaponRequest;
+    const skinColor = WEAPONS[bot.weaponId].color;
+    this.setBotWeaponModel(bot, this.createWeaponModel(bot.weaponId, skinColor));
+    this.loadBotWeaponModel(bot, request);
+  }
+
+  setBotWeaponModel(bot, model) {
+    if (!bot.weaponAnchor) {
+      this.disposeObject(model);
+      return;
+    }
+    if (bot.weapon) {
+      bot.weaponAnchor.remove(bot.weapon);
+      this.disposeObject(bot.weapon);
+    }
+    const layout = BOT_WEAPON_LAYOUTS[bot.weaponId] || BOT_WEAPON_LAYOUTS.pistol;
+    model.position.set(0, 0, 0);
+    model.rotation.set(0, 0, 0);
+    model.scale.setScalar(layout.scale);
+    model.userData.botWeapon = true;
+    bot.weaponAnchor.add(model);
+    bot.weapon = model;
+    this.updateBotWeapon(bot);
+  }
+
+  async loadBotWeaponModel(bot, request) {
+    try {
+      const model = await this.weaponModels.create(bot.weaponId, WEAPONS[bot.weaponId].color);
+      if (this.destroyed || request !== bot.weaponRequest || !this.bots.includes(bot) || !bot.weaponAnchor) {
+        this.disposeObject(model);
+        return;
+      }
+      this.setBotWeaponModel(bot, model);
+    } catch (error) {
+      if (request === bot.weaponRequest && !this.destroyed) {
+        console.warn(`Could not load ${bot.weaponId} bot weapon; keeping the fallback mesh.`, error);
+      }
+    }
+  }
+
+  updateBotWeapon(bot) {
+    const anchor = bot.weaponAnchor;
+    const hand = bot.weaponHand;
+    if (!anchor || !hand || !bot.model) return;
+
+    // Keep the barrel forward and the sights up while the hand follows the clip.
+    const handQuaternion = hand.getWorldQuaternion(hand.quaternion.clone());
+    const botQuaternion = bot.group.getWorldQuaternion(bot.group.quaternion.clone());
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(botQuaternion).normalize();
+    const zAxis = forward.clone().negate();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    yAxis.addScaledVector(zAxis, -yAxis.dot(zAxis)).normalize();
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+    const desiredQuaternion = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis),
+    );
+    anchor.quaternion.copy(handQuaternion.invert().multiply(desiredQuaternion));
   }
 
   playBotAnimation(bot, name, once = false) {
@@ -1662,7 +1748,10 @@ export class ArenaGame {
     if (this.destroyed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.running && !this.paused) this.update(dt);
-    if (!this.destroyed) this.renderer.render(this.scene, this.camera);
+    if (!this.destroyed) {
+      for (const bot of this.bots) this.updateBotWeapon(bot);
+      this.renderer.render(this.scene, this.camera);
+    }
     if (!this.destroyed) this.animationFrame = requestAnimationFrame(this.animate);
   }
 
