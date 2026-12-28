@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARMS_SEQUENCE, MODES, WEAPONS, getWeaponSkin } from './data.js';
+import { CharacterAnimator, CharacterModelLibrary } from './characterModels.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -96,6 +97,9 @@ export class ArenaGame {
 
     this.audioContext = null;
     this.masterGain = null;
+    this.characterModels = new CharacterModelLibrary();
+    this.characterModelLoads = 0;
+    this.characterModelErrors = 0;
 
     this.buildWorld();
     this.buildPlayer();
@@ -105,6 +109,7 @@ export class ArenaGame {
     this.resize();
     this.updateCamera();
     this.emitHud();
+    this.loadCharacterModels();
     this.animate = this.animate.bind(this);
     this.animationFrame = requestAnimationFrame(this.animate);
   }
@@ -448,7 +453,14 @@ export class ArenaGame {
       target: null,
       avoidanceTimer: 0,
       avoidanceSign: 1,
+      modelId: 'hero',
+      model: null,
+      animator: null,
+      deathTimer: 0,
+      fallbackMaterials: new Set(),
     };
+    const modelIds = team === 0 ? ['hero', 'knight'] : ['robot', 'zombie'];
+    bot.modelId = modelIds[(bot.id - 1) % modelIds.length];
     const color = team === 0 ? 0x42a9ef : 0xf04f45;
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
     const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x172231, roughness: 0.7 });
@@ -462,6 +474,7 @@ export class ArenaGame {
       mesh.castShadow = true;
       mesh.userData.bot = bot;
       bot.meshes.push(mesh);
+      bot.fallbackMaterials.add(mesh.material);
       bot.group.add(mesh);
     }
     const ring = new THREE.Mesh(
@@ -474,6 +487,43 @@ export class ArenaGame {
     bot.group.position.copy(position);
     this.scene.add(bot.group);
     this.bots.push(bot);
+  }
+
+  loadCharacterModels() {
+    return Promise.all(this.bots.map(async (bot) => {
+      try {
+        const { model, animations } = await this.characterModels.create(bot.modelId);
+        if (this.destroyed || !this.bots.includes(bot)) return;
+        this.attachCharacterModel(bot, model, animations);
+      } catch (error) {
+        this.characterModelErrors += 1;
+        console.warn(`Could not load character model ${bot.modelId}; keeping the fallback mesh.`, error);
+      }
+    })).catch((error) => {
+      this.characterModelErrors += 1;
+      console.warn('Could not initialize character models; keeping fallback meshes.', error);
+    });
+  }
+
+  attachCharacterModel(bot, model, animations) {
+    bot.model = model;
+    bot.animator = new CharacterAnimator(model, animations);
+    bot.group.add(model);
+    this.playBotAnimation(bot, bot.dead ? 'death' : 'idle', bot.dead);
+
+    // Keep the original meshes as raycast hitboxes, but hide their fallback art.
+    for (const material of bot.fallbackMaterials) {
+      material.transparent = true;
+      material.opacity = 0;
+      material.depthWrite = false;
+      material.colorWrite = false;
+      material.needsUpdate = true;
+    }
+    this.characterModelLoads += 1;
+  }
+
+  playBotAnimation(bot, name, once = false) {
+    bot.animator?.play(name, once);
   }
 
   resetWeapon() {
@@ -677,6 +727,8 @@ export class ArenaGame {
 
   updateBots(dt) {
     for (const bot of this.bots) {
+      // Mixers must keep running during the death animation as well.
+      bot.animator?.update(dt);
       if (bot.dead) continue;
       bot.cooldown -= dt;
       bot.think -= dt;
@@ -686,7 +738,10 @@ export class ArenaGame {
         bot.think = rand(0.25, 0.5);
       }
       const target = bot.target;
-      if (!this.isTargetValid(target)) continue;
+      if (!this.isTargetValid(target)) {
+        this.playBotAnimation(bot, 'idle');
+        continue;
+      }
       const targetPosition = this.getTargetPosition(target);
       let movePosition = targetPosition;
       let siteDistance = 9999;
@@ -697,6 +752,7 @@ export class ArenaGame {
       const targetDistance = distance2D(bot.group.position, targetPosition);
       const moveDistance = distance2D(bot.group.position, movePosition);
       const shouldDefuse = siteDistance < 2.2;
+      let moving = false;
 
       if (moveDistance > 6 && !shouldDefuse) {
         const direction = movePosition.clone().sub(bot.group.position);
@@ -709,12 +765,14 @@ export class ArenaGame {
         const oldZ = bot.group.position.z;
         this.moveBot(bot, direction.x * 3.1 * dt, direction.z * 3.1 * dt);
         const moved = Math.hypot(bot.group.position.x - oldX, bot.group.position.z - oldZ);
+        moving = moved > 0.0001;
         if (moved < 0.0001 && bot.avoidanceTimer <= 0) {
           bot.avoidanceTimer = 0.65;
           bot.avoidanceSign *= -1;
         }
       }
 
+      this.playBotAnimation(bot, moving ? 'walk' : 'idle');
       const look = targetPosition.clone().sub(bot.group.position);
       look.y = 0;
       if (look.lengthSq() > 0.01) bot.group.rotation.y = Math.atan2(-look.x, -look.z);
@@ -760,7 +818,9 @@ export class ArenaGame {
     if (bot.health <= 0) {
       bot.health = 0;
       bot.dead = true;
-      bot.group.visible = false;
+      bot.deathTimer = 2;
+      bot.group.visible = true;
+      this.playBotAnimation(bot, 'death', true);
       bot.respawnTimer = this.mode === 'bomb' ? 8 : 3;
       this.onBotKilled(bot, attacker);
     }
@@ -837,7 +897,9 @@ export class ArenaGame {
     if (!this.running || !bot.dead) return;
     bot.dead = false;
     bot.health = 100;
+    bot.deathTimer = 0;
     bot.group.visible = true;
+    this.playBotAnimation(bot, 'idle');
     bot.group.position.copy(bot.spawn).add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5)));
     bot.target = null;
     bot.think = 0;
@@ -937,6 +999,10 @@ export class ArenaGame {
     }
     for (const bot of this.bots) {
       if (bot.dead) {
+        if (bot.deathTimer > 0) {
+          bot.deathTimer = Math.max(0, bot.deathTimer - dt);
+          if (bot.deathTimer === 0) bot.group.visible = false;
+        }
         bot.respawnTimer -= dt;
         if (bot.respawnTimer <= 0) this.respawnBot(bot);
       }
