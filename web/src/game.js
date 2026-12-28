@@ -439,6 +439,10 @@ export class ArenaGame {
   }
 
   spawnBots() {
+    if (this.mode === 'duel') {
+      this.spawnBot(1, new THREE.Vector3(0, 0, -16));
+      return;
+    }
     if (this.mode !== 'arms') {
       this.spawnBot(0, new THREE.Vector3(-6, 0, 14));
       this.spawnBot(0, new THREE.Vector3(6, 0, 14));
@@ -844,7 +848,7 @@ export class ArenaGame {
     bot.deaths += 1;
     if (attacker === 'player') this.kills += 1;
     else if (attacker && typeof attacker === 'object') attacker.kills += 1;
-    if (this.mode === 'tdm') {
+    if (this.mode === 'tdm' || this.mode === 'duel') {
       if (killerTeam === 0) this.scorePlayer += 1;
       if (killerTeam === 1) this.scoreEnemy += 1;
     }
@@ -861,6 +865,7 @@ export class ArenaGame {
       this.showMessage('Убийство!', 1.5);
     }
     if (this.mode === 'tdm') this.checkTdmScore();
+    else if (this.mode === 'duel') this.checkDuelScore();
     this.emitHud();
   }
 
@@ -880,9 +885,10 @@ export class ArenaGame {
     this.mouseDown = false;
     this.playerHitbox.visible = false;
     this.weaponGroup.visible = false;
-    if (this.mode === 'tdm') {
+    if (this.mode === 'tdm' || this.mode === 'duel') {
       this.scoreEnemy += 1;
-      this.checkTdmScore();
+      if (this.mode === 'tdm') this.checkTdmScore();
+      else this.checkDuelScore();
       if (!this.running) return;
     }
     if (this.mode === 'bomb') {
@@ -927,8 +933,14 @@ export class ArenaGame {
     else if (this.scoreEnemy >= 20) this.endGame(false);
   }
 
+  checkDuelScore() {
+    const target = MODES.duel.scoreToWin;
+    if (this.scorePlayer >= target) this.endGame(true);
+    else if (this.scoreEnemy >= target) this.endGame(false);
+  }
+
   timeExpired() {
-    if (this.mode === 'tdm' && this.scorePlayer > this.scoreEnemy) this.endGame(true);
+    if ((this.mode === 'tdm' || this.mode === 'duel') && this.scorePlayer > this.scoreEnemy) this.endGame(true);
     else this.endGame(false);
   }
 
@@ -1090,8 +1102,10 @@ export class ArenaGame {
         objective = 'Dust 2: выбери зону A или B и нажми E рядом с ней.';
         score = `ЗАКЛАДКА ${formatTime(this.timeLeft)}`;
       }
-    } else if (this.mode === 'tdm') {
-      objective = 'Синие — своя команда. Красные — противники. До 20 очков.';
+    } else if (this.mode === 'tdm' || this.mode === 'duel') {
+      objective = this.mode === 'duel'
+        ? `Один на один с одним ботом. Первый до ${MODES.duel.scoreToWin} убийств побеждает.`
+        : 'Синие — своя команда. Красные — противники. До 20 очков.';
       score = `${this.scorePlayer} : ${this.scoreEnemy} · ${formatTime(this.timeLeft)}`;
     } else {
       objective = 'Каждое убийство даёт следующее оружие.';
