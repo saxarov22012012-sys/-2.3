@@ -46,7 +46,12 @@ export const WEAPONS = {
 export const MODES = {
   bomb: {
     name: 'Закладка бомбы',
-    description: 'Найди зону A или B, нажми E рядом с ней и защити бомбу до взрыва.',
+    description: 'Проведи 8 раундов: заложи бомбу в зоне A или B и защити её до взрыва. Побеждает команда, выигравшая больше раундов.',
+    rounds: 8,
+    roundTime: 90,
+    bombTime: 45,
+    defuseTime: 4,
+    roundTransition: 3,
   },
   tdm: {
     name: 'Командный бой',
