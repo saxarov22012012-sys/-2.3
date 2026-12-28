@@ -15,19 +15,30 @@
       <div class="hud-panel hud-top-left">
         <div id="hud-mode" class="hud-mode"></div>
         <div id="hud-objective" class="hud-objective"></div>
-        <div id="hud-stats" class="hud-stats" aria-label="Статистика игрока">
-          <span>Убийства: <strong id="hud-kills">0</strong></span>
-          <span>Смерти: <strong id="hud-deaths">0</strong></span>
+      </div>
+      <div class="hud-panel hud-bottom-bar" aria-label="Статистика матча">
+        <div class="hud-bottom-item hud-health">
+          <div class="hud-caption">ЗДОРОВЬЕ</div>
+          <div id="hud-health" class="hud-health-value">100</div>
         </div>
-      </div>
-      <div id="hud-score" class="hud-score"></div>
-      <div class="hud-panel hud-health">
-        <div class="hud-caption">ЗДОРОВЬЕ</div>
-        <div id="hud-health" class="hud-health-value">100</div>
-      </div>
-      <div class="hud-panel hud-ammo">
-        <div id="hud-weapon" class="hud-weapon"></div>
-        <div id="hud-ammo" class="hud-ammo-value">12 / 60</div>
+        <div class="hud-bottom-item hud-ammo">
+          <div id="hud-weapon" class="hud-weapon"></div>
+          <div id="hud-ammo" class="hud-ammo-value">12 / 60</div>
+        </div>
+        <div id="hud-stats" class="hud-stats" aria-label="Статистика игрока">
+          <div class="hud-bottom-item hud-stat">
+            <div class="hud-caption"><span class="hud-label-full">УБИЙСТВА</span><span class="hud-label-short">УБИТ.</span></div>
+            <div id="hud-kills" class="hud-stat-value">0</div>
+          </div>
+          <div class="hud-bottom-item hud-stat">
+            <div class="hud-caption"><span class="hud-label-full">СМЕРТИ</span><span class="hud-label-short">СМЕР.</span></div>
+            <div id="hud-deaths" class="hud-stat-value">0</div>
+          </div>
+        </div>
+        <div class="hud-bottom-item hud-score-item">
+          <div class="hud-caption">СЧЁТ</div>
+          <div id="hud-score" class="hud-score"></div>
+        </div>
       </div>
       <div id="hud-message" class="hud-message"></div>
       <div class="crosshair" aria-hidden="true">+</div>
