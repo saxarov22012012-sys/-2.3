@@ -117,7 +117,7 @@ func show_main_menu() -> void:
 	var root = _begin_screen()
 	_add_background(root, Color(0.018, 0.028, 0.050))
 	_panel(root, Vector2(0, 0), Vector2(1280, 8), Color(0.20, 0.70, 0.88))
-	_label(root, "ТАКТИКА", Vector2(64, 48), Vector2(700, 72), 48, Color(0.90, 0.96, 1.0))
+	_label(root, "Counter Strike 2.33", Vector2(64, 48), Vector2(700, 72), 48, Color(0.90, 0.96, 1.0))
 	_label(root, "GODOT  /  3D ARENA PROTOTYPE", Vector2(68, 122), Vector2(600, 30), 16, Color(0.35, 0.75, 0.90))
 	_label(root, "Выбирай режим. Стреляй. Побеждай.", Vector2(68, 164), Vector2(600, 32), 20, Color(0.65, 0.72, 0.82))
 

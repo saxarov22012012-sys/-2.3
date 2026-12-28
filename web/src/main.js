@@ -107,7 +107,7 @@ function mainMenuTemplate() {
       <div class="topline"></div>
       <div class="brand-row">
         <div class="brand">
-          <h1>ТАКТИКА <span>WEB</span></h1>
+          <h1>Counter Strike 2.33 <span>WEB</span></h1>
           <p>Выбирай режим. Стреляй. Побеждай.</p>
         </div>
         <div class="version">BROWSER BUILD · v0.1</div>
@@ -161,7 +161,7 @@ function showModes() {
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header">
-        <div class="eyebrow">ТАКТИКА / ВЫБОР МАТЧА</div>
+        <div class="eyebrow">Counter Strike 2.33 / ВЫБОР МАТЧА</div>
         <h1>ВЫБЕРИ РЕЖИМ</h1>
         <p>Каждый режим использует одну арену и простых ботов.</p>
       </div>
@@ -190,7 +190,7 @@ function showShop() {
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header shop-heading">
-        <div><div class="eyebrow">ТАКТИКА / ЭКИПИРОВКА</div><h1>МАГАЗИН</h1></div>
+        <div><div class="eyebrow">Counter Strike 2.33 / ЭКИПИРОВКА</div><h1>МАГАЗИН</h1></div>
         <div class="shop-balance">Кредиты: ${profile.credits}</div>
       </div>
       <div class="shop-message">${shopMessage}</div>
@@ -245,7 +245,7 @@ function showInventory() {
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header shop-heading">
-        <div><div class="eyebrow">ТАКТИКА / КОЛЛЕКЦИЯ</div><h1>ИНВЕНТАРЬ</h1><p>Выбери оружие и скин для следующего матча.</p></div>
+        <div><div class="eyebrow">Counter Strike 2.33 / КОЛЛЕКЦИЯ</div><h1>ИНВЕНТАРЬ</h1><p>Выбери оружие и скин для следующего матча.</p></div>
         <div class="shop-balance">${profile.ownedWeapons.length} оружия · ${profile.skins.length} скинов</div>
       </div>
       <h2 class="section-title">ОРУЖИЕ</h2>
@@ -288,7 +288,7 @@ function showCases() {
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header shop-heading">
-        <div><div class="eyebrow">ТАКТИКА / УДАЧА</div><h1>КЕЙСЫ</h1><p>Открывай кейсы и пополняй инвентарь скинами.</p></div>
+        <div><div class="eyebrow">Counter Strike 2.33 / УДАЧА</div><h1>КЕЙСЫ</h1><p>Открывай кейсы и пополняй инвентарь скинами.</p></div>
         <div class="shop-balance">Кредиты: ${profile.credits}</div>
       </div>
       <div class="shop-message">${caseMessage}</div>
@@ -348,7 +348,7 @@ function showSettings() {
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header">
-        <div class="eyebrow">ТАКТИКА / ПАРАМЕТРЫ</div>
+        <div class="eyebrow">Counter Strike 2.33 / ПАРАМЕТРЫ</div>
         <h1>НАСТРОЙКИ</h1>
         <p>Изменения сохраняются в этом браузере.</p>
       </div>
