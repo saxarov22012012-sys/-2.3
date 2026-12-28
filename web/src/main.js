@@ -205,6 +205,7 @@ function mainMenuTemplate() {
           <ul class="info-list">
             <li>Закладка бомбы — заложи и защити.</li>
             <li>Командный бой — сражайся с ботами.</li>
+            <li>Дуэль — один на один с одним ботом.</li>
             <li>Гонка вооружения — три этапа оружия.</li>
             <li>Карта Dust 2 с зонами A и B.</li>
             <li>Инвентарь скинов и открываемые кейсы.</li>
@@ -493,7 +494,7 @@ function showResult(result) {
       </div>
       <div class="result-card">
         <h2 class="${won ? 'win' : 'loss'}">${won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
-        <div class="result-mode">Счёт команды: ${result.scorePlayer} : ${result.scoreEnemy}</div>
+        <div class="result-mode">${result.mode === 'duel' ? 'Счёт дуэли' : 'Счёт команды'}: ${result.scorePlayer} : ${result.scoreEnemy}</div>
         <div class="result-stats">
           <div class="stat"><strong>${result.kills}</strong><span>Убийства</span></div>
           <div class="stat"><strong>${result.deaths}</strong><span>Смерти</span></div>
