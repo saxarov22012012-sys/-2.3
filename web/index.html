@@ -15,6 +15,10 @@
       <div class="hud-panel hud-top-left">
         <div id="hud-mode" class="hud-mode"></div>
         <div id="hud-objective" class="hud-objective"></div>
+        <div id="hud-stats" class="hud-stats" aria-label="Статистика игрока">
+          <span>Убийства: <strong id="hud-kills">0</strong></span>
+          <span>Смерти: <strong id="hud-deaths">0</strong></span>
+        </div>
       </div>
       <div id="hud-score" class="hud-score"></div>
       <div class="hud-panel hud-health">
@@ -27,8 +31,29 @@
       </div>
       <div id="hud-message" class="hud-message"></div>
       <div class="crosshair" aria-hidden="true">+</div>
-      <div class="hud-controls">WASD · Space прыжок · LMB огонь · R перезарядка · E действие · Esc пауза</div>
+      <div class="hud-controls">WASD · Shift медленная ходьба · Space прыжок · Tab счёт · LMB огонь · R перезарядка · E действие · P пауза · Esc меню</div>
       <div id="lock-hint" class="lock-hint">Клик по арене захватывает мышь. Если захват недоступен — зажми ЛКМ и двигай мышью.</div>
+
+      <div id="scoreboard" class="scoreboard hidden" aria-label="Таблица счёта">
+        <div class="scoreboard-card">
+          <div class="eyebrow">Counter Strike 2.33 / WEB</div>
+          <h2>Таблица счёта</h2>
+          <div id="scoreboard-summary" class="scoreboard-summary"></div>
+          <div class="scoreboard-table-wrap">
+            <table class="scoreboard-table">
+              <thead><tr>
+                <th>Игрок</th>
+                <th><span class="scoreboard-label-full">Команда</span><span class="scoreboard-label-short">Ком.</span></th>
+                <th><span class="scoreboard-label-full">Убийства</span><span class="scoreboard-label-short">Убил.</span></th>
+                <th><span class="scoreboard-label-full">Смерти</span><span class="scoreboard-label-short">Смер.</span></th>
+                <th><span class="scoreboard-label-full">Здоровье</span><span class="scoreboard-label-short">HP</span></th>
+              </tr></thead>
+              <tbody id="scoreboard-rows"></tbody>
+            </table>
+          </div>
+          <p class="scoreboard-hint">Удерживайте Tab, чтобы видеть таблицу.</p>
+        </div>
+      </div>
 
       <div id="pause-menu" class="pause-overlay hidden">
         <div class="pause-card">
@@ -37,7 +62,7 @@
           <p>Матч остановлен. Можно продолжить или вернуться в меню.</p>
           <button id="resume-button" class="button primary">Продолжить</button>
           <button id="pause-exit-button" class="button secondary">В главное меню</button>
-          <span class="muted">Esc — продолжить</span>
+          <span class="muted">P — продолжить · Esc — главное меню</span>
         </div>
       </div>
     </section>

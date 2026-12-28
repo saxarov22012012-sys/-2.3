@@ -84,6 +84,7 @@ export class ArenaGame {
 
     this.running = true;
     this.paused = false;
+    this.scoreboardVisible = false;
     this.destroyed = false;
     this.kills = 0;
     this.deaths = 0;
@@ -123,11 +124,19 @@ export class ArenaGame {
     const canvas = this.renderer.domElement;
     this.listen(window, 'resize', () => this.resize());
     this.listen(window, 'keydown', (event) => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE'].includes(event.code)) {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE', 'Tab'].includes(event.code)) {
         event.preventDefault();
       }
       if (event.code === 'Escape') {
-        if (!event.repeat) this.togglePause();
+        if (!event.repeat && this.running && !this.destroyed) this.requestExit();
+        return;
+      }
+      if (event.code === 'KeyP') {
+        if (!event.repeat && this.running && !this.destroyed) this.togglePause();
+        return;
+      }
+      if (event.code === 'Tab') {
+        if (!event.repeat && this.running && !this.paused && !this.destroyed) this.setScoreboardVisible(true);
         return;
       }
       if (!this.running || this.paused) return;
@@ -139,12 +148,17 @@ export class ArenaGame {
       this.keys[event.code] = true;
     });
     this.listen(window, 'keyup', (event) => {
+      if (event.code === 'Tab') {
+        event.preventDefault();
+        this.setScoreboardVisible(false);
+      }
       this.keys[event.code] = false;
     });
     this.listen(window, 'blur', () => {
       this.keys = Object.create(null);
       this.mouseDown = false;
       this.dragging = false;
+      this.setScoreboardVisible(false);
     });
     this.listen(canvas, 'mousedown', (event) => {
       if (event.button !== 0 || !this.running || this.paused) return;
@@ -188,12 +202,8 @@ export class ArenaGame {
         this.dragging = false;
         this.ignoreMouseUntil = performance.now() + 180;
       } else if (wasLocked && this.running && !this.paused && !this.destroyed) {
-        // Some browsers consume Esc to leave pointer lock without delivering keydown.
-        this.paused = true;
-        this.keys = Object.create(null);
-        this.mouseDown = false;
-        this.dragging = false;
-        this.callbacks.onPause?.(true);
+        // Some browsers consume Esc when leaving pointer lock. Treat that as an exit request too.
+        this.requestExit();
       }
       this.callbacks.onLockChange?.(this.pointerLocked);
     });
@@ -445,6 +455,8 @@ export class ArenaGame {
       group: new THREE.Group(),
       meshes: [],
       health: 100,
+      kills: 0,
+      deaths: 0,
       dead: false,
       respawnTimer: 0,
       spawn: position.clone(),
@@ -650,7 +662,7 @@ export class ArenaGame {
     const direction = new THREE.Vector3(strafe, 0, -forward);
     if (direction.lengthSq() > 1) direction.normalize();
     direction.applyAxisAngle(UP, this.player.yaw);
-    const speed = this.keys.ShiftLeft || this.keys.ShiftRight ? 7 : 5.2;
+    const speed = this.keys.ShiftLeft || this.keys.ShiftRight ? 2.4 : 5.2;
     const moving = direction.lengthSq() > 0;
     if (moving) {
       this.movePlayer(direction.x * speed * dt, direction.z * speed * dt);
@@ -829,7 +841,9 @@ export class ArenaGame {
   onBotKilled(bot, attacker) {
     if (!this.running) return;
     const killerTeam = attacker === 'player' ? 0 : attacker?.team ?? -1;
+    bot.deaths += 1;
     if (attacker === 'player') this.kills += 1;
+    else if (attacker && typeof attacker === 'object') attacker.kills += 1;
     if (this.mode === 'tdm') {
       if (killerTeam === 0) this.scorePlayer += 1;
       if (killerTeam === 1) this.scoreEnemy += 1;
@@ -857,11 +871,12 @@ export class ArenaGame {
     this.emitHud();
   }
 
-  onPlayerKilled() {
+  onPlayerKilled(attacker) {
     if (!this.player.alive) return;
     this.player.alive = false;
     this.player.health = 0;
     this.deaths += 1;
+    if (attacker && typeof attacker === 'object') attacker.kills += 1;
     this.mouseDown = false;
     this.playerHitbox.visible = false;
     this.weaponGroup.visible = false;
@@ -1030,6 +1045,40 @@ export class ArenaGame {
     this.emitHud();
   }
 
+  setScoreboardVisible(visible) {
+    const next = Boolean(visible);
+    if (this.scoreboardVisible === next) return;
+    this.scoreboardVisible = next;
+    this.emitHud();
+  }
+
+  getScoreboardData() {
+    const rows = [{
+      name: 'Вы',
+      team: 0,
+      kills: this.kills,
+      deaths: this.deaths,
+      health: Math.ceil(this.player.health),
+      alive: this.player.alive,
+      isPlayer: true,
+    }, ...this.bots.map((bot) => ({
+      name: `Бот ${bot.id}`,
+      team: bot.team,
+      kills: bot.kills,
+      deaths: bot.deaths,
+      health: Math.ceil(bot.health),
+      alive: !bot.dead,
+      isPlayer: false,
+    }))];
+    return {
+      mode: MODES[this.mode].name,
+      scorePlayer: this.scorePlayer,
+      scoreEnemy: this.scoreEnemy,
+      timeLeft: formatTime(this.timeLeft),
+      rows,
+    };
+  }
+
   getHudData() {
     let objective = '';
     let score = '';
@@ -1058,6 +1107,12 @@ export class ArenaGame {
       weapon: weapon.shortName,
       ammo: this.reloading ? 'ПЕРЕЗАРЯДКА...' : `${this.ammo} / ${this.reserve}`,
       message: this.messageTimer > 0 ? this.message : '',
+      kills: this.kills,
+      deaths: this.deaths,
+      scorePlayer: this.scorePlayer,
+      scoreEnemy: this.scoreEnemy,
+      scoreboardVisible: this.scoreboardVisible,
+      scoreboard: this.scoreboardVisible ? this.getScoreboardData() : null,
     };
   }
 
@@ -1067,6 +1122,7 @@ export class ArenaGame {
 
   togglePause() {
     if (!this.running) return;
+    this.setScoreboardVisible(false);
     this.paused = !this.paused;
     this.keys = Object.create(null);
     this.mouseDown = false;
@@ -1077,6 +1133,8 @@ export class ArenaGame {
   }
 
   requestExit() {
+    if (!this.running || this.destroyed) return;
+    this.setScoreboardVisible(false);
     this.running = false;
     this.exitLock();
     this.callbacks.onExit?.();
@@ -1084,6 +1142,7 @@ export class ArenaGame {
 
   endGame(won) {
     if (!this.running) return;
+    this.setScoreboardVisible(false);
     this.running = false;
     this.mouseDown = false;
     this.exitLock();
@@ -1138,6 +1197,7 @@ export class ArenaGame {
     if (this.destroyed) return;
     this.destroyed = true;
     this.running = false;
+    this.scoreboardVisible = false;
     cancelAnimationFrame(this.animationFrame);
     for (const [target, type, handler, options] of this.listeners) {
       target.removeEventListener(type, handler, options);

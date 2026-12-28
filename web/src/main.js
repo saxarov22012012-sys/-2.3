@@ -13,9 +13,14 @@ const hud = {
   objective: document.querySelector('#hud-objective'),
   score: document.querySelector('#hud-score'),
   health: document.querySelector('#hud-health'),
+  kills: document.querySelector('#hud-kills'),
+  deaths: document.querySelector('#hud-deaths'),
   weapon: document.querySelector('#hud-weapon'),
   ammo: document.querySelector('#hud-ammo'),
   message: document.querySelector('#hud-message'),
+  scoreboard: document.querySelector('#scoreboard'),
+  scoreboardSummary: document.querySelector('#scoreboard-summary'),
+  scoreboardRows: document.querySelector('#scoreboard-rows'),
 };
 
 const STORAGE_KEY = 'taktika-web-profile-v1';
@@ -115,6 +120,7 @@ function destroyGame() {
   }
   pauseMenu.classList.add('hidden');
   lockHint.classList.add('hidden');
+  hud.scoreboard.classList.add('hidden');
 }
 
 function snowfallTemplate() {
@@ -466,7 +472,7 @@ function showSettings() {
           <label class="check-setting"><input data-setting="fullscreen" type="checkbox" ${profile.fullscreen ? 'checked' : ''} /> Включить</label>
           <span></span>
         </div>
-        <p class="controls-note">Управление: WASD — движение, мышь — обзор, LMB — огонь, R — перезарядка, E — действие, Esc — пауза.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
+        <p class="controls-note">Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P — пауза, Esc — главное меню.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'settings');
@@ -501,15 +507,42 @@ function showResult(result) {
     </div>`, 'result');
 }
 
+function renderScoreboard(data) {
+  hud.scoreboardSummary.textContent = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy} · ${data.timeLeft}`;
+  const rows = data.rows.map((row) => {
+    const tableRow = document.createElement('tr');
+    tableRow.className = `${row.isPlayer ? 'is-player ' : ''}team-${row.team}`;
+    const values = [
+      row.name,
+      row.team === 0 ? 'Синие' : 'Красные',
+      row.kills,
+      row.deaths,
+      row.alive ? `${row.health} HP` : '—',
+    ];
+    for (const value of values) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      tableRow.append(cell);
+    }
+    return tableRow;
+  });
+  hud.scoreboardRows.replaceChildren(...rows);
+}
+
 function updateHud(data) {
   hud.mode.textContent = data.mode;
   hud.objective.textContent = data.objective;
   hud.score.textContent = data.score;
   hud.health.textContent = data.alive ? data.health : '—';
   hud.health.style.color = data.alive ? 'var(--green)' : 'var(--red)';
+  hud.kills.textContent = data.kills ?? 0;
+  hud.deaths.textContent = data.deaths ?? 0;
   hud.weapon.textContent = data.weapon;
   hud.ammo.textContent = data.ammo;
   hud.message.textContent = data.message;
+  const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
+  hud.scoreboard.classList.toggle('hidden', !showScoreboard);
+  if (showScoreboard) renderScoreboard(data.scoreboard);
 }
 
 function startGame(mode) {
@@ -523,6 +556,9 @@ function startGame(mode) {
   gameUI.classList.remove('hidden');
   pauseMenu.classList.add('hidden');
   lockHint.classList.remove('hidden');
+  hud.scoreboard.classList.add('hidden');
+  hud.kills.textContent = '0';
+  hud.deaths.textContent = '0';
   hud.mode.textContent = `Dust 2 · ${MODES[mode].name}`;
   hud.objective.textContent = '';
   hud.score.textContent = '';
