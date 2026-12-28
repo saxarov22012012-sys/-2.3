@@ -306,14 +306,23 @@ function showInventory() {
       </article>`;
   }).join('');
   const skinCards = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id)).map((skin) => {
+    const weapon = WEAPONS[skin.weapon];
     const canEquip = profile.ownedWeapons.includes(skin.weapon);
     const equipped = profile.selectedSkins[skin.weapon] === skin.id;
-    const label = equipped ? 'Экипировано' : canEquip ? 'Экипировать' : `Нужно ${WEAPONS[skin.weapon].shortName}`;
+    const label = equipped ? 'Экипировано' : canEquip ? 'Экипировать' : `Нужно ${weapon.shortName}`;
     return `
-      <article class="inventory-card skin-card">
-        <span class="skin-swatch" style="background:${skin.cssColor}"></span>
-        <div><h3 style="color:${skin.cssColor}">${skin.name}</h3><p>${skin.rarityName} · ${WEAPONS[skin.weapon].name}</p></div>
-        <button class="button small ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
+      <article class="inventory-card skin-card ${equipped ? 'equipped' : ''}" style="--skin-color:${skin.cssColor}" data-skin-card="${skin.id}">
+        <div class="skin-card-art" aria-hidden="true">
+          <span class="skin-card-art-weapon">${weapon.shortName}</span>
+        </div>
+        <div class="skin-card-content">
+          <div class="skin-card-meta">
+            <span class="rarity-badge ${skin.rarity}">${skin.rarityName}</span>
+            <span class="skin-card-weapon">${weapon.name}</span>
+          </div>
+          <h3>${skin.name}</h3>
+          <button class="button small ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" aria-pressed="${equipped}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
+        </div>
       </article>`;
   }).join('');
   showMenu(`
@@ -326,7 +335,7 @@ function showInventory() {
       <h2 class="section-title">ОРУЖИЕ</h2>
       <div class="inventory-list">${weaponCards}</div>
       <h2 class="section-title">СКИНЫ</h2>
-      <div class="inventory-list">${skinCards}</div>
+      <div class="skin-grid">${skinCards || '<div class="inventory-empty">Скинов пока нет. Откройте кейс, чтобы пополнить коллекцию.</div>'}</div>
       <div class="result-actions back-actions">
         <button class="button secondary" data-action="menu">← Назад</button>
         <button class="button primary" data-action="cases">Открыть кейсы</button>
