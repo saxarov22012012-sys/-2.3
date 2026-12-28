@@ -1821,12 +1821,31 @@ export class ArenaGame {
   }
 
   createBomb() {
-    this.bombMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.35, 16, 12),
-      new THREE.MeshStandardMaterial({ color: 0xf21f18, emissive: 0x8f0905, emissiveIntensity: 1.2 }),
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x303944, roughness: 0.38, metalness: 0.72 });
+    const accentMaterial = new THREE.MeshStandardMaterial({ color: 0xf21f18, emissive: 0x8f0905, emissiveIntensity: 0.8, roughness: 0.3, metalness: 0.35 });
+    const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x151c25, roughness: 0.42, metalness: 0.65 });
+    this.bombMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.62, 20), bodyMaterial);
+    this.bombMesh.name = 'medium-bomb';
+    this.bombMesh.userData.modelSize = 'medium';
+
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.12, 20), accentMaterial);
+    band.position.y = 0.05;
+    this.bombMesh.add(band);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 20), darkMaterial);
+    cap.position.y = 0.36;
+    this.bombMesh.add(cap);
+
+    const indicator = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff2418 }),
     );
+    indicator.position.y = 0.46;
+    this.bombMesh.add(indicator);
+
     this.bombMesh.position.copy(this.bombSite).add(new THREE.Vector3(0, 0.4, 0));
     const light = new THREE.PointLight(0xff2418, 1.5, 5);
+    light.position.y = 0.48;
     this.bombMesh.add(light);
     this.world.add(this.bombMesh);
   }
