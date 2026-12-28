@@ -222,7 +222,8 @@ function mainMenuTemplate() {
         <span>HTML5 · Three.js · без установки Godot</span>
         <span class="music-credit">
           Музыка: <a href="https://alexandernakarada.bandcamp.com/track/winter" target="_blank" rel="noopener noreferrer">Winter — Alexander Nakarada</a> ·
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a><br />
+          Модели: <a href="https://github.com/inhabitants/sint-3d" target="_blank" rel="noopener noreferrer">Sint.fyi Arsenal</a> · CC BY 4.0
         </span>
       </div>
     </div>`;

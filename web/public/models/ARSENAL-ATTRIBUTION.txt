@@ -1,0 +1,22 @@
+Weapon models — Arsenal pack
+============================
+
+Pack and credit: Sint.fyi / inhabitants/sint-3d
+Source repository: https://github.com/inhabitants/sint-3d
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License text: https://creativecommons.org/licenses/by/4.0/legalcode.txt
+License summary: https://creativecommons.org/licenses/by/4.0/
+
+Bundled source files:
+- packs/arsenal/models/compact-pistol.lite.glb
+- packs/arsenal/models/compact-submachine-gun.lite.glb
+- packs/arsenal/models/tactical-carbine.lite.glb
+
+Changes made for this game:
+- Bundled the lightweight GLB versions locally.
+- Normalized orientation and first-person scale at runtime.
+- Applied runtime skin tinting while retaining the source normal and
+  metallic/roughness textures.
+
+Attribution: Weapon models by Sint.fyi, Arsenal pack,
+https://github.com/inhabitants/sint-3d — CC BY 4.0.
