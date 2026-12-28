@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ARMS_SEQUENCE, MODES, WEAPONS, getWeaponSkin } from './data.js';
 import { CharacterAnimator, CharacterModelLibrary } from './characterModels.js';
+import { WeaponModelLibrary } from './weaponModels.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -14,6 +16,21 @@ const MOLOTOV = {
   duration: 8,
   damageTick: 0.5,
 };
+const WEAPON_VIEWS = {
+  pistol: { x: 0.32, y: -0.28, z: -0.90, scale: 0.62, yaw: 0.32 },
+  smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
+  rifle: { x: 0.32, y: -0.35, z: -1.05, scale: 0.70, yaw: 0.45 },
+};
+
+function disposeMaterial(material) {
+  const ownedSlots = material.userData?.taktikaOwnedTextureSlots;
+  if (Array.isArray(ownedSlots)) {
+    for (const slot of ownedSlots) material[slot]?.dispose();
+  } else {
+    material.map?.dispose();
+  }
+  material.dispose();
+}
 
 export class ArenaGame {
   constructor(container, options, callbacks = {}) {
@@ -118,6 +135,12 @@ export class ArenaGame {
     this.characterModels = new CharacterModelLibrary();
     this.characterModelLoads = 0;
     this.characterModelErrors = 0;
+    this.weaponModels = new WeaponModelLibrary();
+    this.weaponView = null;
+    this.weaponModelRequest = 0;
+    this.weaponModelLoads = 0;
+    this.weaponModelErrors = 0;
+    this.weaponModelPreloads = Promise.all(Object.keys(WEAPONS).map((id) => this.weaponModels.load(id).catch(() => null)));
 
     this.buildWorld();
     this.buildPlayer();
@@ -517,12 +540,14 @@ export class ArenaGame {
 
   updateWeaponModel() {
     if (!this.weaponGroup) return;
+    const request = ++this.weaponModelRequest;
     while (this.weaponGroup.children.length) {
       const child = this.weaponGroup.children[0];
       this.weaponGroup.remove(child);
       this.disposeObject(child);
     }
     if (this.molotovEquipped) {
+      this.weaponView = null;
       const bottle = this.createMolotovMesh();
       bottle.scale.setScalar(0.75);
       bottle.position.set(0, 0, -0.25);
@@ -532,38 +557,73 @@ export class ArenaGame {
       this.weaponGroup.scale.setScalar(0.72);
       return;
     }
-    const data = WEAPONS[this.currentWeapon];
-    const skin = getWeaponSkin(this.currentWeapon, this.selectedSkins);
-    const model = this.createWeaponModel(this.currentWeapon, skin?.color ?? data.color);
-    model.rotation.y = 0.18;
+    const weaponId = this.currentWeapon;
+    const data = WEAPONS[weaponId];
+    const skin = getWeaponSkin(weaponId, this.selectedSkins);
+    const skinColor = skin?.color ?? data.color;
+    const view = WEAPON_VIEWS[weaponId] || WEAPON_VIEWS.pistol;
+    this.weaponView = view;
+    const model = this.createWeaponModel(weaponId, skinColor);
+    const bounds = new THREE.Box3().setFromObject(model);
+    model.userData.muzzleLocal = new THREE.Vector3(0, bounds.getCenter(new THREE.Vector3()).y, bounds.min.z);
+    model.rotation.y = view.yaw;
     this.weaponGroup.add(model);
-    this.weaponGroup.position.set(0.32, -0.25, -0.72);
-    const modelScales = { pistol: 0.68, smg: 0.62, rifle: 0.58 };
-    this.weaponGroup.scale.setScalar(modelScales[this.currentWeapon] || modelScales.pistol);
-    const muzzlePositions = {
-      pistol: [0.23, -0.22, -1.23],
-      smg: [0.22, -0.22, -1.29],
-      rifle: [0.18, -0.22, -1.49],
-    };
-    this.muzzleFlash.position.set(...(muzzlePositions[this.currentWeapon] || muzzlePositions.pistol));
+    this.weaponGroup.position.set(view.x, view.y, view.z);
+    this.weaponGroup.scale.setScalar(view.scale);
+    this.updateMuzzleFlash(model);
+    this.loadDetailedWeaponModel(weaponId, skinColor, request);
+  }
+
+  async loadDetailedWeaponModel(weaponId, skinColor, request) {
+    try {
+      const model = await this.weaponModels.create(weaponId, skinColor);
+      if (this.destroyed || request !== this.weaponModelRequest || this.molotovEquipped || this.currentWeapon !== weaponId) {
+        this.disposeObject(model);
+        return;
+      }
+      const fallback = this.weaponGroup.children[0];
+      if (fallback) {
+        this.weaponGroup.remove(fallback);
+        this.disposeObject(fallback);
+      }
+      model.rotation.y = this.weaponView?.yaw ?? 0.32;
+      this.weaponGroup.add(model);
+      this.updateMuzzleFlash(model);
+      this.weaponModelLoads += 1;
+    } catch (error) {
+      if (request === this.weaponModelRequest) {
+        this.weaponModelErrors += 1;
+        console.warn(`Could not load ${weaponId} model; keeping the fallback mesh.`, error);
+      }
+    }
+  }
+
+  updateMuzzleFlash(model) {
+    if (!model || this.molotovEquipped) return;
+    const point = model.userData.muzzleLocal?.clone() || new THREE.Vector3(0, 0, -1);
+    this.camera.updateMatrixWorld(true);
+    const worldPoint = model.localToWorld(point);
+    this.muzzleFlash.position.copy(this.camera.worldToLocal(worldPoint));
   }
 
   createWeaponModel(weaponId, skinColor) {
     const group = new THREE.Group();
     group.name = `${weaponId}-model`;
     group.userData.weaponId = weaponId;
-    const skinMaterial = new THREE.MeshStandardMaterial({
+    const skinMaterial = new THREE.MeshPhysicalMaterial({
       color: skinColor,
-      roughness: 0.3,
-      metalness: 0.58,
+      roughness: 0.24,
+      metalness: 0.62,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.24,
       emissive: skinColor,
-      emissiveIntensity: 0.06,
+      emissiveIntensity: 0.025,
     });
-    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x111a26, roughness: 0.32, metalness: 0.72 });
-    const polymer = new THREE.MeshStandardMaterial({ color: 0x263441, roughness: 0.78, metalness: 0.08 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0x0b1118, roughness: 0.5, metalness: 0.35 });
+    const darkMetal = new THREE.MeshPhysicalMaterial({ color: 0x26313d, roughness: 0.24, metalness: 0.82, clearcoat: 0.18, clearcoatRoughness: 0.3 });
+    const polymer = new THREE.MeshStandardMaterial({ color: 0x35414a, roughness: 0.72, metalness: 0.08 });
+    const accent = new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.42, metalness: 0.48 });
     const sightMaterial = new THREE.MeshBasicMaterial({ color: 0xb9f3ff });
-    const lensMaterial = new THREE.MeshBasicMaterial({ color: 0x55c7ed });
+    const lensMaterial = new THREE.MeshPhysicalMaterial({ color: 0x24677e, emissive: 0x55c7ed, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 });
     const part = (geometry, material, position, rotation = [0, 0, 0]) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(...position);
@@ -571,11 +631,28 @@ export class ArenaGame {
       group.add(mesh);
       return mesh;
     };
-    const box = (size, material, position, rotation) => part(new THREE.BoxGeometry(...size), material, position, rotation);
-    const cylinder = (radius, length, material, position, rotation = [Math.PI / 2, 0, 0], segments = 12) => (
+    const box = (size, material, position, rotation, radius = 0.018) => part(
+      new RoundedBoxGeometry(...size, 2, Math.min(radius, Math.min(...size) * 0.45)),
+      material,
+      position,
+      rotation,
+    );
+    const cylinder = (radius, length, material, position, rotation = [Math.PI / 2, 0, 0], segments = 20) => (
       part(new THREE.CylinderGeometry(radius, radius, length, segments), material, position, rotation)
     );
-    const muzzle = (radius, position) => part(new THREE.TorusGeometry(radius, 0.012, 6, 16), darkMetal, position);
+    const muzzle = (radius, position) => part(new THREE.TorusGeometry(radius, 0.012, 8, 24), darkMetal, position);
+    const rail = (length, z, y, count) => {
+      box([0.09, 0.035, length], accent, [0, y, z]);
+      for (let index = 0; index < count; index += 1) {
+        const toothZ = z - length / 2 + (index + 0.5) * length / count;
+        box([0.10, 0.025, 0.022], darkMetal, [0, y + 0.026, toothZ]);
+      }
+    };
+    const screw = (x, y, z) => cylinder(0.018, 0.018, accent, [x, y, z], [0, 0, Math.PI / 2], 12);
+    const ejectionPort = (x, y, z) => {
+      box([0.014, 0.075, 0.18], accent, [x, y, z]);
+      box([0.016, 0.025, 0.12], darkMetal, [x + Math.sign(x) * 0.008, y, z]);
+    };
 
     if (weaponId === 'pistol') {
       box([0.18, 0.15, 0.58], skinMaterial, [0, 0.04, -0.30]);
@@ -592,6 +669,13 @@ export class ArenaGame {
       box([0.025, 0.045, 0.035], accent, [0, 0.145, -0.54]);
       box([0.012, 0.07, 0.30], accent, [0.091, 0.04, -0.30]);
       box([0.012, 0.07, 0.30], accent, [-0.091, 0.04, -0.30]);
+      for (let index = 0; index < 4; index += 1) {
+        box([0.185, 0.012, 0.018], accent, [0, 0.125, -0.10 - index * 0.035]);
+      }
+      ejectionPort(0.098, 0.06, -0.30);
+      screw(0.098, 0.02, -0.10);
+      screw(0.098, 0.02, -0.48);
+      cylinder(0.045, 0.025, darkMetal, [0, 0.035, -0.57]);
       box([0.04, 0.018, 0.018], sightMaterial, [0, 0.17, -0.54]);
     } else if (weaponId === 'smg') {
       box([0.20, 0.17, 0.62], skinMaterial, [0, 0.03, -0.30]);
@@ -605,15 +689,22 @@ export class ArenaGame {
       box([0.13, 0.34, 0.16], darkMetal, [0, -0.25, -0.29], [-0.12, 0, 0]);
       box([0.14, 0.035, 0.17], skinMaterial, [0, -0.425, -0.31], [-0.12, 0, 0]);
       box([0.09, 0.20, 0.10], polymer, [0, -0.15, -0.53], [0.15, 0, 0]);
-      box([0.08, 0.045, 0.42], accent, [0, 0.19, -0.30]);
+      rail(0.42, -0.30, 0.19, 6);
       box([0.12, 0.035, 0.035], accent, [0, 0.225, -0.08]);
       box([0.025, 0.045, 0.035], accent, [0, 0.225, -0.52]);
       box([0.012, 0.09, 0.32], accent, [0.106, 0.03, -0.30]);
       box([0.012, 0.09, 0.32], accent, [-0.106, 0.03, -0.30]);
+      ejectionPort(0.114, 0.06, -0.30);
+      screw(0.114, 0.02, -0.10);
+      screw(0.114, 0.02, -0.50);
+      cylinder(0.045, 0.035, darkMetal, [0, 0.04, -0.88]);
+      for (let index = 0; index < 3; index += 1) {
+        box([0.014, 0.018, 0.17], accent, [0.071, -0.16 - index * 0.07, -0.29], [-0.12, 0, 0]);
+      }
       box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.18], [-0.2, 0, 0]);
     } else {
       box([0.20, 0.18, 0.72], skinMaterial, [0, 0.03, -0.36]);
-      box([0.10, 0.05, 0.62], darkMetal, [0, 0.15, -0.36]);
+      rail(0.62, -0.36, 0.15, 8);
       box([0.17, 0.15, 0.40], polymer, [0, 0.02, -0.69]);
       cylinder(0.035, 0.46, darkMetal, [0, 0.04, -0.96]);
       box([0.12, 0.10, 0.16], accent, [0, 0.04, -1.25]);
@@ -627,6 +718,13 @@ export class ArenaGame {
       box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.20], [-0.2, 0, 0]);
       box([0.012, 0.10, 0.36], accent, [0.106, 0.03, -0.36]);
       box([0.012, 0.10, 0.36], accent, [-0.106, 0.03, -0.36]);
+      ejectionPort(0.114, 0.06, -0.36);
+      screw(0.114, 0.02, -0.12);
+      screw(0.114, 0.02, -0.58);
+      cylinder(0.045, 0.04, darkMetal, [0, 0.04, -1.15]);
+      for (let index = 0; index < 3; index += 1) {
+        box([0.014, 0.018, 0.19], accent, [0.076, -0.17 - index * 0.075, -0.32], [-0.18, 0, 0]);
+      }
       cylinder(0.065, 0.30, darkMetal, [0, 0.25, -0.36]);
       cylinder(0.052, 0.012, lensMaterial, [0, 0.25, -0.516]);
       cylinder(0.052, 0.012, lensMaterial, [0, 0.25, -0.204]);
@@ -812,6 +910,7 @@ export class ArenaGame {
     this.ammo -= 1;
     this.shotCooldown = data.rate;
     this.playTone('player');
+    this.updateMuzzleFlash(this.weaponGroup.children[0]);
     this.muzzleFlash.visible = true;
     this.flashTimer = 0.055;
 
@@ -1082,10 +1181,7 @@ export class ArenaGame {
       for (const material of objectMaterials) if (material) materials.add(material);
     });
     for (const geometry of geometries) geometry.dispose();
-    for (const material of materials) {
-      material.map?.dispose();
-      material.dispose();
-    }
+    for (const material of materials) disposeMaterial(material);
   }
 
   botFire(bot, target) {
@@ -1248,8 +1344,9 @@ export class ArenaGame {
     this.playerHitbox.visible = this.player.alive;
     this.weaponGroup.visible = this.player.alive;
     const portraitTouch = this.touchDevice && this.container.clientWidth < this.container.clientHeight;
-    this.weaponGroup.position.x = portraitTouch ? 0.20 : 0.32;
-    this.weaponGroup.position.y = -0.25 + bob * 0.5;
+    const view = this.weaponView;
+    this.weaponGroup.position.x = portraitTouch ? 0.20 : (view?.x ?? 0.32);
+    this.weaponGroup.position.y = (view?.y ?? -0.25) + bob * 0.5;
   }
 
   updateBots(dt) {
@@ -1759,6 +1856,7 @@ export class ArenaGame {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.weaponModelRequest += 1;
     this.running = false;
     this.scoreboardVisible = false;
     this.resetTouchInput();
@@ -1773,10 +1871,7 @@ export class ArenaGame {
       object.geometry?.dispose();
       if (object.material) {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          material.map?.dispose();
-          material.dispose();
-        }
+        for (const material of materials) disposeMaterial(material);
       }
     });
     this.renderer.dispose();
