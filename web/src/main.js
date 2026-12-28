@@ -104,6 +104,28 @@ function snowfallTemplate() {
   return `<div class="snowfall" aria-hidden="true">${flakes}</div>`;
 }
 
+function garlandTemplate() {
+  const colors = ['#ffd166', '#ff6b6b', '#65dda4', '#55c7ed', '#b28cff'];
+  const wire = Array.from({ length: 8 }, (_, index) => `Q${index * 150 + 75} 78 ${(index + 1) * 150} 18`).join(' ');
+  const bulbs = Array.from({ length: 16 }, (_, index) => {
+    const x = 40 + index * 72;
+    const t = (x % 150) / 150;
+    const y = 18 + 120 * t * (1 - t);
+    const color = colors[index % colors.length];
+    const delay = (index % 5) * 0.32;
+    return `<g class="garland-bulb" style="--delay:${delay}s;--bulb-color:${color}" transform="translate(${x} ${y})">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#bec8d5" stroke-opacity=".45" stroke-width="2" vector-effect="non-scaling-stroke" />
+      <circle class="garland-halo" cx="0" cy="13" r="15" fill="${color}" />
+      <circle class="garland-core" cx="0" cy="13" r="5" fill="${color}" />
+      <circle cx="-1.5" cy="11" r="1.4" fill="#ffffff" fill-opacity=".85" />
+    </g>`;
+  }).join('');
+  return `<svg class="garland" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 18 ${wire}" fill="none" stroke="#bec8d5" stroke-opacity=".38" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+    ${bulbs}
+  </svg>`;
+}
+
 function showMenu(content, name) {
   destroyGame();
   screenName = name;
@@ -111,6 +133,9 @@ function showMenu(content, name) {
   gameUI.classList.add('hidden');
   menuScreen.classList.remove('hidden');
   menuScreen.innerHTML = content;
+  menuScreen.querySelectorAll('.topline').forEach((line) => {
+    line.innerHTML = garlandTemplate();
+  });
   menuScreen.insertAdjacentHTML('afterbegin', snowfallTemplate());
   menuScreen.scrollTop = 0;
 }

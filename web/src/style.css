@@ -77,10 +77,42 @@ button { -webkit-tap-highlight-color: transparent; }
 
 .menu-shell { position: relative; z-index: 1; width: min(1180px, 100%); min-height: 100%; margin: 0 auto; padding: 42px 58px 30px; display: flex; flex-direction: column; }
 .topline {
-  height: 6px;
-  margin: -42px -58px 42px;
-  background: linear-gradient(90deg, #ff6b6b, #ffd166 22%, #65dda4 45%, #55c7ed 68%, #b28cff 86%, transparent);
-  box-shadow: 0 0 18px rgba(85, 199, 237, 0.35);
+  position: relative;
+  height: 76px;
+  margin: -42px -58px 20px;
+  pointer-events: none;
+}
+.garland {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: garland-breeze 7s ease-in-out infinite alternate;
+}
+.garland-core {
+  filter: drop-shadow(0 0 6px var(--bulb-color));
+  animation: garland-core-glow 2.4s ease-in-out infinite;
+  animation-delay: var(--delay);
+}
+.garland-halo {
+  opacity: .18;
+  animation: garland-halo-glow 2.4s ease-in-out infinite;
+  animation-delay: var(--delay);
+}
+@keyframes garland-breeze {
+  from { transform: translateY(0); }
+  to { transform: translateY(3px); }
+}
+@keyframes garland-core-glow {
+  0%, 100% { opacity: .65; }
+  50% { opacity: 1; }
+}
+@keyframes garland-halo-glow {
+  0%, 100% { opacity: .10; }
+  50% { opacity: .32; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garland, .garland-core, .garland-halo { animation: none; }
 }
 .brand-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .brand h1 { margin: 0; font-size: clamp(38px, 5vw, 62px); line-height: 1; letter-spacing: 0.08em; font-weight: 900; }
@@ -224,7 +256,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   .inventory-card .button { grid-column: 1 / -1; }
   .case-card { grid-template-columns: 1fr; }
   .menu-shell { padding: 28px 24px; }
-  .topline { margin: -28px -24px 30px; }
+  .topline { height: 64px; margin: -28px -24px 18px; }
   .brand-row { display: block; }
   .version { display: block; margin-top: 18px; }
   .menu-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0; }
