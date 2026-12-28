@@ -542,8 +542,8 @@ function updateHud(data) {
   hud.health.style.color = data.alive ? 'var(--green)' : 'var(--red)';
   hud.kills.textContent = data.kills ?? 0;
   hud.deaths.textContent = data.deaths ?? 0;
-  hud.weapon.textContent = data.weapon;
-  hud.ammo.textContent = data.ammo;
+  hud.weapon.textContent = data.molotovEquipped ? 'Молотов' : data.weapon;
+  hud.ammo.textContent = data.molotovEquipped ? `${data.molotovs} шт.` : data.ammo;
   hud.message.textContent = data.message;
   const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
   hud.scoreboard.classList.toggle('hidden', !showScoreboard);
