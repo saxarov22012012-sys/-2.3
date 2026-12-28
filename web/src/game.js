@@ -242,78 +242,154 @@ export class ArenaGame {
   }
 
   buildWorld() {
-    // Dust 2–style sandbox: warm sand, long lanes and two bomb sites.
-    this.scene.background.set(0x8c9aa0);
-    this.scene.fog.color.set(0x8c9aa0);
-    this.scene.fog.near = 35;
-    this.scene.fog.far = 80;
-    const hemisphere = new THREE.HemisphereLight(0xffe0b0, 0x6b5940, 1.8);
+    // Dust 2-inspired arena: warm sand, three lanes and two plant zones.
+    this.scene.background.set(0x9fb6c2);
+    this.scene.fog.color.set(0xc7a576);
+    this.scene.fog.near = 30;
+    this.scene.fog.far = 78;
+    const hemisphere = new THREE.HemisphereLight(0xffe3b5, 0x806044, 2.0);
     this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffd39a, 2.4);
-    sun.position.set(12, 22, 10);
+    const sun = new THREE.DirectionalLight(0xffd09a, 2.6);
+    sun.position.set(-18, 28, 12);
     this.scene.add(sun);
 
-    const floorColor = 0xa98e62;
-    const wallColor = 0xb99b6d;
-    const darkSand = 0x806b4e;
-    const lightSand = 0xd0b783;
-    this.addBox([40, 0.2, 40], [0, -0.1, 0], floorColor, false, true);
-    this.addBox([40, 4, 0.5], [0, 2, -20], wallColor);
-    this.addBox([40, 4, 0.5], [0, 2, 20], wallColor);
-    this.addBox([0.5, 4, 40], [-20, 2, 0], wallColor);
-    this.addBox([0.5, 4, 40], [20, 2, 0], wallColor);
+    const floorColor = 0xb88d58;
+    const wallColor = 0xc49a64;
+    const darkSand = 0x9b764c;
+    const lightSand = 0xddb98a;
+    const trimColor = 0xe2c28c;
+    const floor = this.addBox([40, 0.2, 40], [0, -0.1, 0], floorColor, false, true);
+    floor.material.map = this.makeSandTexture();
+    floor.material.needsUpdate = true;
 
-    // Long A lane on the left.
-    this.addBox([1, 3, 10], [-9, 1.5, 4], wallColor);
-    this.addBox([5, 2, 1], [-14, 1, -2], darkSand);
-    this.addBox([3, 1.5, 2], [-16, 0.75, -7], darkSand);
-    this.addBox([2, 2, 2], [-8, 1, -12], darkSand);
+    // Sand perimeter with a lighter cap and buttresses.
+    this.addBox([40, 4.2, 0.6], [0, 2.1, -20], wallColor);
+    this.addBox([40, 4.2, 0.6], [0, 2.1, 20], wallColor);
+    this.addBox([0.6, 4.2, 40], [-20, 2.1, 0], wallColor);
+    this.addBox([0.6, 4.2, 40], [20, 2.1, 0], wallColor);
+    this.addBox([40, 0.18, 0.85], [0, 4.28, -20], trimColor, false, false);
+    this.addBox([40, 0.18, 0.85], [0, 4.28, 20], trimColor, false, false);
+    this.addBox([0.85, 0.18, 40], [-20, 4.28, 0], trimColor, false, false);
+    this.addBox([0.85, 0.18, 40], [20, 4.28, 0], trimColor, false, false);
+    for (const z of [-16, -8, 0, 8, 16]) {
+      this.addBox([0.75, 3.8, 1.1], [-19.55, 1.9, z], darkSand, false, false);
+      this.addBox([0.75, 3.8, 1.1], [19.55, 1.9, z], darkSand, false, false);
+    }
 
-    // Mid with a small raised platform and cover.
-    this.addBox([5, 1, 4], [0, 0.5, 2], lightSand);
-    this.addBox([2, 2, 2], [-4, 1, 5], darkSand);
-    this.addBox([2, 2, 2], [4, 1, -2], darkSand);
+    // Long A: a long, covered corridor on the left.
+    this.addBox([0.8, 3.4, 14], [-18, 1.7, 3], wallColor);
+    this.addBox([0.8, 3.4, 14], [-10, 1.7, 3], wallColor);
+    this.addBox([1.0, 0.16, 14], [-18, 3.48, 3], lightSand, false, false);
+    this.addBox([1.0, 0.16, 14], [-10, 3.48, 3], lightSand, false, false);
+    this.addArch(-14, 7, 7.2, 3.4, 0.8, wallColor, trimColor);
+    this.addArch(-14, -4, 7.2, 3.4, 0.8, wallColor, trimColor);
+    this.addCrate([-16.7, 0.7, 1.5], [1.4, 1.4, 1.4]);
+    this.addCrate([-11.3, 0.7, -1.5], [1.4, 1.4, 1.4]);
 
-    // Tunnels and B site on the right.
-    this.addBox([1, 3, 10], [9, 1.5, 4], wallColor);
-    this.addBox([4, 2, 1], [14, 1, -3], darkSand);
-    this.addBox([3, 1.5, 2], [16, 0.75, -7], darkSand);
-    this.addBox([2, 2, 2], [8, 1, -12], darkSand);
+    // Mid: an open central zone with a ground marker, cover and an arch.
+    this.addBox([6, 0.04, 5], [0, 0.02, 2], lightSand, false, false);
+    const midRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 2.55, 48),
+      new THREE.MeshBasicMaterial({ color: 0xf0d29a, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+    );
+    midRing.rotation.x = -Math.PI / 2;
+    midRing.position.set(0, 0.075, 2);
+    this.world.add(midRing);
+    this.makeGroundLabel('MID', new THREE.Vector3(0, 0.09, 2), '#fff0c2', 2.4);
+    this.addArch(0, -5, 7.2, 3.4, 0.8, wallColor, trimColor);
+    this.addCrate([-5, 0.75, 4], [1.5, 1.5, 1.5]);
+    this.addCrate([5, 0.75, -1], [1.5, 1.5, 1.5]);
+    this.addBox([2.4, 1.2, 1.4], [-6, 0.6, 8], darkSand);
+    this.addBox([2.4, 1.2, 1.4], [6, 0.6, 8], darkSand);
 
-    // Spawn cover keeps the first view open.
-    this.addBox([3, 1.5, 2], [-5, 0.75, 11], darkSand);
-    this.addBox([3, 1.5, 2], [5, 0.75, 11], darkSand);
+    // Tunnels B: a narrow, offset passage on the right.
+    this.addBox([0.8, 3.4, 14], [10, 1.7, 3], wallColor);
+    this.addBox([0.8, 3.4, 14], [18, 1.7, 3], wallColor);
+    this.addBox([1.0, 0.16, 14], [10, 3.48, 3], lightSand, false, false);
+    this.addBox([1.0, 0.16, 14], [18, 3.48, 3], lightSand, false, false);
+    this.addArch(14, 7, 6.4, 3.4, 0.8, wallColor, trimColor);
+    this.addArch(14, -5, 6.4, 3.4, 0.8, wallColor, trimColor);
+    this.addBox([0.7, 2.8, 4], [12, 1.4, 1], darkSand);
+    this.addBox([0.7, 2.8, 4], [16, 1.4, -2], darkSand);
 
-    // Mid arch and the Tunnels entrance make the three lanes recognizable.
-    this.addBox([1, 3, 1], [-3.5, 1.5, -5], wallColor);
-    this.addBox([1, 3, 1], [3.5, 1.5, -5], wallColor);
-    this.addBox([8, 0.7, 1], [0, 3.35, -5], lightSand, false, true);
-    this.addBox([1, 3, 1], [11, 1.5, -6], wallColor);
-    this.addBox([1, 3, 1], [17, 1.5, -6], wallColor);
-    this.addBox([7, 0.7, 1], [14, 3.35, -6], wallColor, false, true);
-
-    // Wooden crates along Long A and Tunnels B.
+    // Wooden crate cover around both plant zones.
     this.addCrate([-17.5, 0.75, -12], [2, 1.5, 2]);
     this.addCrate([-17.5, 0.75, -16], [2, 1.5, 2]);
+    this.addCrate([-8, 0.75, -12], [2, 1.5, 2]);
     this.addCrate([17.5, 0.75, -12], [2, 1.5, 2]);
+    this.addCrate([17.5, 0.75, -16], [2, 1.5, 2]);
+    this.addCrate([8, 0.75, -12], [2, 1.5, 2]);
 
     for (const site of this.bombSites) {
       const color = site.id === 'A' ? 0xf27a1a : 0xf2c14e;
-      this.addBox([5, 0.04, 5], [site.position.x, 0.03, site.position.z], color, false, false);
-      this.makeGroundLabel(site.id, site.position.clone().add(new THREE.Vector3(0, 0.065, 0)), site.id === 'A' ? '#fff0c2' : '#fff4cf', 3.2);
-      this.makeTextSprite(`ЗОНА ${site.id}`, site.position.clone().add(new THREE.Vector3(0, 2.4, 0)), site.id === 'A' ? '#ffb15c' : '#ffe08a', 4.8);
+      const [x, , z] = site.position.toArray();
+      this.addBox([5.5, 0.04, 5.5], [x, 0.03, z], color, false, false);
+      this.addBox([5.8, 0.05, 0.12], [x, 0.06, z - 2.85], color, false, false);
+      this.addBox([5.8, 0.05, 0.12], [x, 0.06, z + 2.85], color, false, false);
+      this.addBox([0.12, 0.05, 5.8], [x - 2.85, 0.06, z], color, false, false);
+      this.addBox([0.12, 0.05, 5.8], [x + 2.85, 0.06, z], color, false, false);
+      this.makeGroundLabel(site.id, site.position.clone().add(new THREE.Vector3(0, 0.09, 0)), site.id === 'A' ? '#fff0c2' : '#fff4cf', 3.2);
+      this.makeTextSprite(`ПЛЕНТ ${site.id}`, site.position.clone().add(new THREE.Vector3(0, 2.4, 0)), site.id === 'A' ? '#ffb15c' : '#ffe08a', 4.8);
     }
-    this.makeTextSprite('LONG A', new THREE.Vector3(-14, 2.5, 5), '#f4d49a', 4.0);
+
+    this.makeTextSprite('LONG A', new THREE.Vector3(-14, 2.8, 5), '#f4d49a', 4.0);
     this.makeTextSprite('MID', new THREE.Vector3(0, 3.2, 2), '#f4d49a', 3.0);
-    this.makeTextSprite('TUNNELS B', new THREE.Vector3(14, 2.5, 5), '#f4d49a', 4.6);
+    this.makeTextSprite('TUNNELS B', new THREE.Vector3(14, 2.8, 5), '#f4d49a', 4.6);
     this.addBox([4, 0.03, 3], [0, 0.02, 13], 0x315f73, false, false);
     this.makeTextSprite('СВОЙ СПАВН', new THREE.Vector3(0, 1.8, 15), '#65c9f2', 4.2);
+    this.makeTextSprite('ПРОТИВНИК', new THREE.Vector3(0, 1.8, -17), '#f28c7a', 4.2);
 
-    const grid = new THREE.GridHelper(40, 40, 0x8f7654, 0x6f5d45);
-    grid.position.y = 0.012;
-    grid.material.transparent = true;
-    grid.material.opacity = 0.18;
-    this.world.add(grid);
+    // Low-poly dunes beyond the playable perimeter reinforce the desert setting.
+    const duneMaterial = new THREE.MeshStandardMaterial({ color: 0xc59b62, roughness: 1 });
+    for (const [x, z, scale] of [[-25, -10, 1.4], [25, -12, 1.7], [-25, 14, 1.2], [25, 15, 1.5]]) {
+      const dune = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), duneMaterial);
+      dune.position.set(x, 1, z);
+      dune.scale.set(scale, 0.65, 1);
+      this.world.add(dune);
+    }
+  }
+
+  makeSandTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#b88d58';
+    context.fillRect(0, 0, 128, 128);
+    let seed = 17;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let index = 0; index < 1800; index += 1) {
+      context.fillStyle = random() > 0.5 ? 'rgba(255, 225, 170, 0.12)' : 'rgba(80, 55, 30, 0.10)';
+      const size = random() * 2 + 0.5;
+      context.fillRect(random() * 128, random() * 128, size, size);
+    }
+    context.strokeStyle = 'rgba(90, 60, 35, 0.08)';
+    context.lineWidth = 1;
+    for (let y = 8; y < 128; y += 16) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.bezierCurveTo(32, y - 3, 96, y + 3, 128, y);
+      context.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(8, 8);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  addArch(x, z, width, height = 3.4, depth = 0.8, color = 0xc49a64, capColor = 0xe2c28c) {
+    const pillarWidth = 0.8;
+    const pillarHeight = height - 0.65;
+    this.addBox([pillarWidth, pillarHeight, depth], [x - width / 2, pillarHeight / 2, z], color);
+    this.addBox([pillarWidth, pillarHeight, depth], [x + width / 2, pillarHeight / 2, z], color);
+    this.addBox([width + pillarWidth, 0.65, depth], [x, height - 0.325, z], capColor, false, true);
+    this.addBox([pillarWidth + 0.15, 0.16, depth + 0.15], [x - width / 2, pillarHeight + 0.08, z], capColor, false, false);
+    this.addBox([pillarWidth + 0.15, 0.16, depth + 0.15], [x + width / 2, pillarHeight + 0.08, z], capColor, false, false);
   }
 
   addBox(size, position, color, solid = true, shootable = true) {
