@@ -317,19 +317,44 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-top-left { top: 20px; left: 20px; width: min(600px, calc(100% - 360px)); }
 .hud-mode { color: var(--cyan); font-size: 18px; font-weight: 750; letter-spacing: 0.03em; }
 .hud-objective { color: #d2deec; font-size: 14px; line-height: 1.4; margin-top: 7px; }
-.hud-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: #a9bfd3; font-size: 12px; }
-.hud-stats strong { color: white; font-size: 15px; font-variant-numeric: tabular-nums; }
-.hud-score { position: absolute; top: 25px; right: 28px; color: white; font-size: 23px; font-weight: 750; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px #000; }
-.hud-health { left: 20px; bottom: 24px; width: 190px; }
-.hud-caption { color: #8fa8bd; font-size: 11px; letter-spacing: 0.12em; }
-.hud-health-value { color: var(--green); font-size: 31px; font-weight: 800; margin-top: 3px; }
-.hud-ammo { right: 20px; bottom: 24px; min-width: 210px; text-align: right; }
-.hud-weapon { color: #b7c9da; font-size: 14px; }
-.hud-ammo-value { color: white; font-size: 30px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.hud-message { position: absolute; left: 50%; bottom: 145px; transform: translateX(-50%); width: min(720px, 80%); text-align: center; color: var(--orange); font-size: 19px; font-weight: 650; text-shadow: 0 2px 8px #000; }
+.hud-bottom-bar {
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr 1.3fr 1.4fr;
+  width: min(820px, calc(100% - 40px));
+  padding: 9px 0;
+  overflow: hidden;
+}
+.hud-bottom-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 12px;
+  border-left: 1px solid rgba(130, 180, 215, 0.18);
+}
+.hud-bottom-item:first-child { border-left: 0; }
+.hud-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+  border-left: 1px solid rgba(130, 180, 215, 0.18);
+}
+.hud-stat { padding: 0 10px; }
+.hud-caption { color: #8fa8bd; font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; }
+.hud-label-short { display: none; }
+.hud-health-value { color: var(--green); font-size: 28px; font-weight: 800; line-height: 1.05; margin-top: 3px; }
+.hud-weapon { color: #b7c9da; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-ammo-value { color: white; font-size: 26px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
+.hud-stat-value { color: white; font-size: 22px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.hud-score { color: white; font-size: 17px; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
+.hud-message { position: absolute; left: 50%; bottom: 175px; transform: translateX(-50%); width: min(720px, 80%); text-align: center; color: var(--orange); font-size: 19px; font-weight: 650; text-shadow: 0 2px 8px #000; }
 .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: white; font-size: 31px; font-weight: 300; text-shadow: 0 0 4px #000, 0 0 8px #000; }
 .hud-controls { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; color: rgba(188, 207, 225, 0.7); font-size: 11px; text-align: center; }
-.lock-hint { position: absolute; left: 50%; bottom: 102px; transform: translateX(-50%); width: min(680px, 85%); text-align: center; color: rgba(210, 225, 240, 0.72); font-size: 12px; line-height: 1.4; }
+.lock-hint { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%); width: min(680px, 85%); text-align: center; color: rgba(210, 225, 240, 0.72); font-size: 12px; line-height: 1.4; }
 
 .touch-controls { display: none; position: fixed; inset: 0; z-index: 8; pointer-events: none; }
 body.touch-device .touch-controls { display: block; }
@@ -404,10 +429,17 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .setting output { text-align: left; }
   .result-stats { grid-template-columns: 1fr; }
   .hud-top-left { width: calc(100% - 40px); top: 12px; left: 12px; }
-  .hud-score { top: auto; bottom: 126px; right: 16px; font-size: 18px; }
-  .hud-health { left: 12px; bottom: 16px; width: 145px; }
-  .hud-ammo { right: 12px; bottom: 16px; min-width: 155px; }
-  .hud-ammo-value { font-size: 24px; }
+  .hud-bottom-bar { bottom: 12px; width: calc(100% - 24px); padding: 7px 0; }
+  .hud-bottom-item { padding: 0 4px; }
+  .hud-stat { padding: 0 4px; }
+  .hud-caption { font-size: 8px; letter-spacing: 0.06em; }
+  .hud-label-full { display: none; }
+  .hud-label-short { display: inline; }
+  .hud-health-value { font-size: 22px; }
+  .hud-weapon { font-size: 11px; }
+  .hud-ammo-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+  .hud-stat-value { font-size: 18px; }
+  .hud-score { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
   .hud-controls, .lock-hint { display: none; }
   .hud-message { bottom: 130px; font-size: 16px; }
   .scoreboard { padding: 12px; }
@@ -425,20 +457,21 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .scoreboard-table th:nth-child(4), .scoreboard-table td:nth-child(4) { width: 18%; }
   .scoreboard-table th:nth-child(5), .scoreboard-table td:nth-child(5) { width: 21%; }
   .scoreboard-hint { font-size: 11px; }
-  body.touch-device .hud-score { top: 160px; right: auto; bottom: auto; left: 12px; font-size: 18px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-device .hud-top-left { top: 10px; left: 12px; width: calc(100% - 220px); padding: 10px 12px; }
   body.touch-device .hud-mode { font-size: 16px; }
   body.touch-device .hud-objective { margin-top: 4px; font-size: 12px; line-height: 1.25; }
-  body.touch-device .hud-stats { margin-top: 6px; gap: 6px 12px; font-size: 11px; }
-  body.touch-device .hud-stats strong { font-size: 13px; }
-  body.touch-device .hud-score { top: 14px; right: 76px; bottom: auto; left: auto; font-size: 18px; }
-  body.touch-device .hud-health { left: 12px; bottom: 16px; width: 145px; padding: 10px 12px; }
-  body.touch-device .hud-ammo { right: 12px; bottom: 16px; min-width: 155px; padding: 10px 12px; }
-  body.touch-device .hud-health-value { font-size: 26px; }
-  body.touch-device .hud-ammo-value { font-size: 24px; }
+  body.touch-device .hud-bottom-bar { bottom: 8px; width: calc(100% - 24px); padding: 6px 0; }
+  body.touch-device .hud-bottom-item { padding: 0 4px; }
+  body.touch-device .hud-stat { padding: 0 4px; }
+  body.touch-device .hud-caption { font-size: 8px; }
+  body.touch-device .hud-health-value { font-size: 20px; }
+  body.touch-device .hud-weapon { font-size: 10px; }
+  body.touch-device .hud-ammo-value { font-size: 17px; }
+  body.touch-device .hud-stat-value { font-size: 17px; }
+  body.touch-device .hud-score { font-size: 10px; }
 
   .touch-look { top: 120px; bottom: 100px; }
   .touch-joystick { left: 16px; bottom: 100px; width: 96px; height: 96px; }
@@ -454,6 +487,7 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
 }
 
 @media (max-width: 360px) {
-  .hud-health { width: 135px; }
-  .hud-ammo { min-width: 145px; }
+  .hud-health-value { font-size: 20px; }
+  .hud-ammo-value { font-size: 16px; }
+  .hud-score { font-size: 10px; }
 }
