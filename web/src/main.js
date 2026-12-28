@@ -299,10 +299,23 @@ function showInventory() {
     const weapon = WEAPONS[id];
     const selected = profile.selectedWeapon === id;
     return `
-      <article class="inventory-card">
-        <span class="skin-swatch" style="background:${weapon.cssColor}"></span>
-        <div><h3>${weapon.name}</h3><p>${weapon.description}</p></div>
-        <button class="button small ${selected ? 'primary' : 'secondary'}" data-action="equip-weapon" data-weapon="${id}" ${selected ? 'disabled' : ''}>${selected ? 'Экипировано' : 'Выбрать'}</button>
+      <article class="inventory-card weapon-card collection-card ${selected ? 'equipped' : ''}" style="--card-color:${weapon.cssColor}" data-weapon-card="${id}">
+        <div class="collection-card-art" aria-hidden="true">
+          <span class="collection-card-art-weapon">${weapon.shortName}</span>
+        </div>
+        <div class="collection-card-content">
+          <div class="collection-card-meta">
+            <span class="weapon-type-badge">${weapon.automatic ? 'АВТОМАТ' : 'ПИСТОЛЕТ'}</span>
+            <span class="collection-card-weapon">${weapon.shortName}</span>
+          </div>
+          <h3 class="collection-card-title">${weapon.name}</h3>
+          <p class="weapon-card-description">${weapon.description}</p>
+          <div class="weapon-card-stats">
+            <span>Урон <strong>${weapon.damage}</strong></span>
+            <span>Обойма <strong>${weapon.magazine}</strong></span>
+          </div>
+          <button class="button small collection-card-button ${selected ? 'primary' : 'secondary'}" data-action="equip-weapon" data-weapon="${id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${selected ? 'Экипировано' : 'Экипировать'}</button>
+        </div>
       </article>`;
   }).join('');
   const skinCards = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id)).map((skin) => {
@@ -311,17 +324,17 @@ function showInventory() {
     const equipped = profile.selectedSkins[skin.weapon] === skin.id;
     const label = equipped ? 'Экипировано' : canEquip ? 'Экипировать' : `Нужно ${weapon.shortName}`;
     return `
-      <article class="inventory-card skin-card ${equipped ? 'equipped' : ''}" style="--skin-color:${skin.cssColor}" data-skin-card="${skin.id}">
-        <div class="skin-card-art" aria-hidden="true">
-          <span class="skin-card-art-weapon">${weapon.shortName}</span>
+      <article class="inventory-card skin-card collection-card ${equipped ? 'equipped' : ''}" style="--card-color:${skin.cssColor}" data-skin-card="${skin.id}">
+        <div class="skin-card-art collection-card-art" aria-hidden="true">
+          <span class="skin-card-art-weapon collection-card-art-weapon">${weapon.shortName}</span>
         </div>
-        <div class="skin-card-content">
-          <div class="skin-card-meta">
+        <div class="skin-card-content collection-card-content">
+          <div class="skin-card-meta collection-card-meta">
             <span class="rarity-badge ${skin.rarity}">${skin.rarityName}</span>
-            <span class="skin-card-weapon">${weapon.name}</span>
+            <span class="skin-card-weapon collection-card-weapon">${weapon.name}</span>
           </div>
-          <h3>${skin.name}</h3>
-          <button class="button small ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" aria-pressed="${equipped}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
+          <h3 class="collection-card-title">${skin.name}</h3>
+          <button class="button small collection-card-button ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" aria-pressed="${equipped}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
         </div>
       </article>`;
   }).join('');
@@ -333,7 +346,7 @@ function showInventory() {
         <div class="shop-balance">${profile.ownedWeapons.length} оружия · ${profile.skins.length} скинов</div>
       </div>
       <h2 class="section-title">ОРУЖИЕ</h2>
-      <div class="inventory-list">${weaponCards}</div>
+      <div class="inventory-list weapon-grid">${weaponCards}</div>
       <h2 class="section-title">СКИНЫ</h2>
       <div class="skin-grid">${skinCards || '<div class="inventory-empty">Скинов пока нет. Откройте кейс, чтобы пополнить коллекцию.</div>'}</div>
       <div class="result-actions back-actions">
