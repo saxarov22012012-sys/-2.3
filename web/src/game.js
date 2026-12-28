@@ -6,6 +6,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 const rand = (min, max) => min + Math.random() * (max - min);
 const distance2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const formatTime = (seconds) => String(Math.max(0, Math.ceil(seconds))).padStart(2, '0');
+const MOLOTOV = {
+  count: 2,
+  speed: 11,
+  lift: 4.2,
+  radius: 2.2,
+  duration: 8,
+  damageTick: 0.5,
+};
 
 export class ArenaGame {
   constructor(container, options, callbacks = {}) {
@@ -66,6 +74,11 @@ export class ArenaGame {
     this.bombTimer = 45;
     this.defuseProgress = 0;
     this.bombMesh = null;
+    this.molotovCount = MOLOTOV.count;
+    this.molotovCooldown = 0;
+    this.molotovEquipped = false;
+    this.projectiles = [];
+    this.firePools = [];
 
     this.currentWeapon = this.mode === 'arms' ? ARMS_SEQUENCE[0] : this.selectedWeapon;
     this.armsStage = 0;
@@ -149,6 +162,7 @@ export class ArenaGame {
       if (!event.repeat && event.code === 'Digit1') this.switchWeapon('pistol');
       if (!event.repeat && event.code === 'Digit2') this.switchWeapon('smg');
       if (!event.repeat && event.code === 'Digit3') this.switchWeapon('rifle');
+      if (!event.repeat && (event.code === 'KeyG' || event.code === 'Digit4')) this.toggleMolotov();
       this.keys[event.code] = true;
     });
     this.listen(window, 'keyup', (event) => {
@@ -166,12 +180,20 @@ export class ArenaGame {
       this.setScoreboardVisible(false);
     });
     this.listen(canvas, 'mousedown', (event) => {
+      if (event.button === 2) {
+        event.preventDefault();
+        return;
+      }
       if (event.button !== 0 || !this.running || this.paused) return;
       this.ensureAudio();
-      this.mouseDown = true;
       this.dragging = true;
       this.lastMouseX = event.clientX;
       this.lastMouseY = event.clientY;
+      if (this.molotovEquipped) {
+        this.throwMolotov();
+        return;
+      }
+      this.mouseDown = true;
       this.requestLock();
     });
     this.listen(window, 'mouseup', (event) => {
@@ -497,8 +519,17 @@ export class ArenaGame {
     if (!this.weaponGroup) return;
     while (this.weaponGroup.children.length) {
       const child = this.weaponGroup.children.pop();
-      child.geometry?.dispose();
-      child.material?.dispose();
+      this.disposeObject(child);
+    }
+    if (this.molotovEquipped) {
+      const bottle = this.createMolotovMesh();
+      bottle.scale.setScalar(0.75);
+      bottle.position.set(0, 0, -0.25);
+      bottle.rotation.z = -0.25;
+      this.weaponGroup.add(bottle);
+      this.weaponGroup.position.set(0.32, -0.25, -0.72);
+      this.weaponGroup.scale.setScalar(0.72);
+      return;
     }
     const data = WEAPONS[this.currentWeapon];
     const skin = getWeaponSkin(this.currentWeapon, this.selectedSkins);
@@ -624,6 +655,7 @@ export class ArenaGame {
   }
 
   resetWeapon() {
+    this.molotovEquipped = false;
     const data = WEAPONS[this.currentWeapon];
     this.ammo = data.magazine;
     this.reserve = data.reserve;
@@ -631,6 +663,22 @@ export class ArenaGame {
     this.reloadTimer = 0;
     this.shotCooldown = 0.2;
     this.updateWeaponModel();
+  }
+
+  toggleMolotov() {
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    if (!this.molotovEquipped && this.molotovCount <= 0) {
+      this.showMessage('Молотов закончились', 1.5);
+      return;
+    }
+    this.molotovEquipped = !this.molotovEquipped;
+    this.mouseDown = false;
+    this.touchFire = false;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.updateWeaponModel();
+    this.showMessage(this.molotovEquipped ? 'Молотов выбран. ЛКМ — бросок' : WEAPONS[this.currentWeapon].name, 1.5);
+    this.emitHud();
   }
 
   switchWeapon(weaponId) {
@@ -643,7 +691,7 @@ export class ArenaGame {
   }
 
   startReload() {
-    if (!this.running || this.paused || !this.player.alive || this.reloading) return;
+    if (!this.running || this.paused || !this.player.alive || this.reloading || this.molotovEquipped) return;
     const data = WEAPONS[this.currentWeapon];
     if (this.ammo >= data.magazine || this.reserve <= 0) return;
     this.reloading = true;
@@ -661,6 +709,10 @@ export class ArenaGame {
   }
 
   shoot() {
+    if (this.molotovEquipped) {
+      this.throwMolotov();
+      return;
+    }
     if (!this.running || this.paused || !this.player.alive || this.reloading || this.shotCooldown > 0) return;
     const data = WEAPONS[this.currentWeapon];
     if (this.ammo <= 0) {
@@ -716,6 +768,236 @@ export class ArenaGame {
     return null;
   }
 
+  throwMolotov() {
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible || this.molotovCooldown > 0) return;
+    if (this.molotovCount <= 0) {
+      this.showMessage('Молотов закончились', 1.5);
+      return;
+    }
+    this.molotovCount -= 1;
+    this.molotovCooldown = 0.65;
+
+    const origin = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    this.camera.getWorldPosition(origin);
+    this.camera.getWorldDirection(direction);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    origin.addScaledVector(direction, 0.65).addScaledVector(right, 0.18);
+    origin.y -= 0.12;
+    const velocity = direction.clone().multiplyScalar(MOLOTOV.speed);
+    velocity.y += MOLOTOV.lift;
+
+    const mesh = this.createMolotovMesh();
+    mesh.position.copy(origin);
+    this.world.add(mesh);
+    this.projectiles.push({ mesh, velocity, radius: 0.16, age: 0 });
+    this.playTone('molotov');
+    this.showMessage(`Молотов брошен. Осталось: ${this.molotovCount}`, 1.2);
+    this.emitHud();
+  }
+
+  createMolotovMesh() {
+    const group = new THREE.Group();
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0x315f45,
+      roughness: 0.25,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.34, 12), glass);
+    group.add(bottle);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.16, 12), glass);
+    neck.position.y = 0.25;
+    group.add(neck);
+    const rag = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.18, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd8c29a, roughness: 1 }),
+    );
+    rag.position.set(0.04, 0.39, 0);
+    rag.rotation.z = -0.35;
+    group.add(rag);
+    return group;
+  }
+
+  updateProjectiles(dt) {
+    for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
+      const projectile = this.projectiles[index];
+      projectile.age += dt;
+      const steps = Math.max(1, Math.ceil(projectile.velocity.length() * dt / 0.12));
+      const stepDt = dt / steps;
+      let shattered = false;
+      for (let step = 0; step < steps; step += 1) {
+        projectile.velocity.y -= 9.8 * stepDt;
+        const next = projectile.mesh.position.clone().addScaledVector(projectile.velocity, stepDt);
+        if (this.collides(next.x, next.z, next.y, projectile.radius)) {
+          this.shatterMolotov(projectile, projectile.mesh.position);
+          shattered = true;
+          break;
+        }
+        const ground = this.getGroundHeight(next.x, next.z);
+        if (next.y - projectile.radius <= ground) {
+          next.y = ground + projectile.radius;
+          projectile.mesh.position.copy(next);
+          this.shatterMolotov(projectile, next);
+          shattered = true;
+          break;
+        }
+        projectile.mesh.position.copy(next);
+        projectile.mesh.rotation.x += stepDt * 8;
+        projectile.mesh.rotation.z += stepDt * 5;
+      }
+      if (shattered) continue;
+      if (projectile.age >= 5 || Math.abs(projectile.mesh.position.x) > 19.5 || Math.abs(projectile.mesh.position.z) > 19.5) {
+        this.shatterMolotov(projectile, projectile.mesh.position);
+      }
+    }
+  }
+
+  shatterMolotov(projectile, impact) {
+    if (!this.projectiles.includes(projectile)) return;
+    const position = impact.clone();
+    position.x = THREE.MathUtils.clamp(position.x, -19.2, 19.2);
+    position.z = THREE.MathUtils.clamp(position.z, -19.2, 19.2);
+    position.y = this.getGroundHeight(position.x, position.z) + 0.04;
+    this.removeProjectile(projectile);
+    this.createFirePool(position);
+    this.playTone('fire');
+    this.showMessage('Молотов разбился — огонь!', 1.2);
+  }
+
+  createFirePool(position) {
+    const group = new THREE.Group();
+    group.position.copy(position);
+    const poolMaterial = new THREE.MeshBasicMaterial({
+      color: 0xff5a12,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(MOLOTOV.radius, 32), poolMaterial);
+    pool.rotation.x = -Math.PI / 2;
+    group.add(pool);
+    const inner = new THREE.Mesh(
+      new THREE.CircleGeometry(MOLOTOV.radius * 0.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffc34d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    inner.rotation.x = -Math.PI / 2;
+    inner.position.y = 0.012;
+    group.add(inner);
+
+    const flames = [];
+    for (let index = 0; index < 10; index += 1) {
+      const angle = (index / 10) * Math.PI * 2 + rand(-0.2, 0.2);
+      const distance = rand(0.25, MOLOTOV.radius * 0.7);
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(rand(0.1, 0.18), rand(0.45, 0.8), 8),
+        new THREE.MeshBasicMaterial({
+          color: index % 3 === 0 ? 0xffd36a : 0xff6a1a,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+        }),
+      );
+      flame.position.set(Math.cos(angle) * distance, rand(0.3, 0.55), Math.sin(angle) * distance);
+      flame.scale.y = rand(0.8, 1.3);
+      group.add(flame);
+      flames.push(flame);
+    }
+    const light = new THREE.PointLight(0xff6a1a, 2.2, 7, 2);
+    light.position.y = 0.8;
+    group.add(light);
+    this.world.add(group);
+    this.firePools.push({
+      group,
+      position: position.clone(),
+      radius: MOLOTOV.radius,
+      remaining: MOLOTOV.duration,
+      duration: MOLOTOV.duration,
+      tick: 0.25,
+      age: 0,
+      flames,
+      light,
+      poolMaterial,
+    });
+  }
+
+  updateFirePools(dt) {
+    for (let index = this.firePools.length - 1; index >= 0; index -= 1) {
+      const pool = this.firePools[index];
+      pool.age += dt;
+      pool.remaining -= dt;
+      if (pool.remaining <= 0) {
+        this.removeFirePool(pool);
+        continue;
+      }
+      pool.light.intensity = 2.1 + Math.sin(pool.age * 18) * 0.35 + Math.sin(pool.age * 31) * 0.15;
+      pool.poolMaterial.opacity = 0.55 * Math.min(1, pool.remaining / 1.5);
+      pool.flames.forEach((flame, flameIndex) => {
+        flame.scale.y = 1 + Math.sin(pool.age * 12 + flameIndex) * 0.18;
+        flame.rotation.y += dt * (flameIndex % 2 === 0 ? 1 : -1);
+      });
+      pool.tick -= dt;
+      if (pool.tick <= 0) {
+        pool.tick += MOLOTOV.damageTick;
+        this.applyFireDamage(pool);
+        if (!this.running) return;
+      }
+    }
+  }
+
+  applyFireDamage(pool) {
+    const inFire = (position) => (
+      distance2D(position, pool.position) <= pool.radius
+      && Math.abs(position.y - pool.position.y) < 1.25
+    );
+    for (const bot of this.bots) {
+      if (!this.running) return;
+      if (bot.dead || bot.team === 0 || !inFire(bot.group.position)) continue;
+      this.damageBot(bot, 7, 'player');
+    }
+    if (this.running && this.player.alive && inFire(this.player.position)) {
+      this.damagePlayer(5, 'fire');
+    }
+  }
+
+  removeProjectile(projectile) {
+    const index = this.projectiles.indexOf(projectile);
+    if (index === -1) return;
+    this.projectiles.splice(index, 1);
+    this.world.remove(projectile.mesh);
+    this.disposeObject(projectile.mesh);
+  }
+
+  removeFirePool(pool) {
+    const index = this.firePools.indexOf(pool);
+    if (index === -1) return;
+    this.firePools.splice(index, 1);
+    this.world.remove(pool.group);
+    this.disposeObject(pool.group);
+  }
+
+  clearGrenades() {
+    for (const projectile of [...this.projectiles]) this.removeProjectile(projectile);
+    for (const pool of [...this.firePools]) this.removeFirePool(pool);
+  }
+
+  disposeObject(root) {
+    const geometries = new Set();
+    const materials = new Set();
+    root.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of objectMaterials) if (material) materials.add(material);
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) {
+      material.map?.dispose();
+      material.dispose();
+    }
+  }
+
   botFire(bot, target) {
     if (!this.running || this.paused || !this.isTargetValid(target)) return;
     this.playTone('bot');
@@ -760,6 +1042,11 @@ export class ArenaGame {
   setTouchFire(active) {
     if (!active) {
       this.touchFire = false;
+      return;
+    }
+    if (this.molotovEquipped) {
+      this.touchFire = false;
+      this.throwMolotov();
       return;
     }
     if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
@@ -1043,6 +1330,8 @@ export class ArenaGame {
     this.playerHitbox.visible = true;
     this.weaponGroup.visible = true;
     this.inputLock = 0.5;
+    this.molotovCount = MOLOTOV.count;
+    this.molotovCooldown = 0;
     this.updateCamera();
     this.showMessage('Возрождение!', 1.5);
   }
@@ -1139,6 +1428,7 @@ export class ArenaGame {
   update(dt) {
     this.inputLock = Math.max(0, this.inputLock - dt);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
+    this.molotovCooldown = Math.max(0, this.molotovCooldown - dt);
     this.messageTimer = Math.max(0, this.messageTimer - dt);
     this.flashTimer = Math.max(0, this.flashTimer - dt);
     this.muzzleFlash.visible = this.flashTimer > 0;
@@ -1147,6 +1437,9 @@ export class ArenaGame {
       if (this.reloadTimer <= 0) this.finishReload();
     }
 
+    this.updateProjectiles(dt);
+    this.updateFirePools(dt);
+    if (!this.running) return;
     this.updatePlayer(dt);
     this.updateBots(dt);
     if (!this.running) return;
@@ -1254,6 +1547,8 @@ export class ArenaGame {
       alive: this.player.alive,
       weapon: weapon.shortName,
       ammo: this.reloading ? 'ПЕРЕЗАРЯДКА...' : `${this.ammo} / ${this.reserve}`,
+      molotovs: this.molotovCount,
+      molotovEquipped: this.molotovEquipped,
       message: this.messageTimer > 0 ? this.message : '',
       kills: this.kills,
       deaths: this.deaths,
@@ -1285,6 +1580,7 @@ export class ArenaGame {
     if (!this.running || this.destroyed) return;
     this.setScoreboardVisible(false);
     this.resetTouchInput();
+    this.clearGrenades();
     this.running = false;
     this.exitLock();
     this.callbacks.onExit?.();
@@ -1294,6 +1590,7 @@ export class ArenaGame {
     if (!this.running) return;
     this.setScoreboardVisible(false);
     this.resetTouchInput();
+    this.clearGrenades();
     this.running = false;
     this.mouseDown = false;
     this.exitLock();
@@ -1329,14 +1626,37 @@ export class ArenaGame {
     const context = this.ensureAudio();
     if (!context || !this.masterGain) return;
     const now = context.currentTime;
-    const duration = kind === 'hit' ? 0.05 : kind === 'bot' ? 0.065 : 0.08;
+    let duration = 0.08;
+    let startFrequency = 150;
+    let endFrequency = 45;
+    let volume = 0.18;
+    let type = 'sawtooth';
+    if (kind === 'hit') {
+      duration = 0.05;
+      startFrequency = 650;
+      endFrequency = 240;
+      type = 'square';
+    } else if (kind === 'bot') {
+      duration = 0.065;
+      startFrequency = 110;
+      volume = 0.10;
+    } else if (kind === 'molotov') {
+      duration = 0.16;
+      startFrequency = 280;
+      endFrequency = 120;
+      type = 'triangle';
+    } else if (kind === 'fire') {
+      duration = 0.32;
+      startFrequency = 90;
+      endFrequency = 55;
+      volume = 0.12;
+    }
     const oscillator = context.createOscillator();
     const gain = context.createGain();
-    oscillator.type = kind === 'hit' ? 'square' : 'sawtooth';
-    const startFrequency = kind === 'hit' ? 650 : kind === 'bot' ? 110 : 150;
+    oscillator.type = type;
     oscillator.frequency.setValueAtTime(startFrequency, now);
-    oscillator.frequency.exponentialRampToValueAtTime(kind === 'hit' ? 240 : 45, now + duration);
-    gain.gain.setValueAtTime(kind === 'bot' ? 0.10 : 0.18, now);
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+    gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     oscillator.connect(gain);
     gain.connect(this.masterGain);
@@ -1350,6 +1670,7 @@ export class ArenaGame {
     this.running = false;
     this.scoreboardVisible = false;
     this.resetTouchInput();
+    this.clearGrenades();
     cancelAnimationFrame(this.animationFrame);
     for (const [target, type, handler, options] of this.listeners) {
       target.removeEventListener(type, handler, options);

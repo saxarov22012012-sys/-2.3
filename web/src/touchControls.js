@@ -117,6 +117,8 @@ export function setupTouchControls(getGame) {
         game.startReload();
       } else if (action === 'interact') {
         game.interact();
+      } else if (action === 'molotov') {
+        game.toggleMolotov();
       } else if (action === 'scoreboard') {
         game.toggleTouchScoreboard();
       } else if (action === 'pause') {

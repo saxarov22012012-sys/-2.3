@@ -347,6 +347,7 @@ body.scoreboard-open .touch-controls { visibility: hidden; }
 .touch-interact { left: 20px; bottom: 230px; }
 .touch-jump { right: 110px; bottom: 110px; }
 .touch-fire { right: 20px; bottom: 110px; width: 76px; height: 76px; border-color: rgba(245, 163, 75, 0.55); background: rgba(245, 163, 75, 0.22); font-size: 14px; }
+.touch-molotov { right: 20px; bottom: 280px; width: 48px; height: 48px; font-size: 14px; }
 .scoreboard-close { display: none; margin: 16px auto 0; pointer-events: auto; }
 body.touch-device .scoreboard-close { display: block; }
 
@@ -449,6 +450,7 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .touch-reload { right: 16px; bottom: 172px; }
   .touch-jump { right: 92px; bottom: 100px; }
   .touch-fire { right: 16px; bottom: 100px; width: 64px; height: 64px; font-size: 13px; }
+  .touch-molotov { right: 152px; bottom: 172px; width: 44px; height: 44px; font-size: 13px; }
 }
 
 @media (max-width: 360px) {
