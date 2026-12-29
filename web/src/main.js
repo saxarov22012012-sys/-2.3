@@ -203,7 +203,6 @@ function escapeHtml(value) {
 }
 
 function mainMenuTemplate() {
-  const selected = WEAPONS[profile.selectedWeapon];
   return `
     <div class="menu-shell">
       <div class="topline"></div>
@@ -216,12 +215,6 @@ function mainMenuTemplate() {
           <button class="button music-button" data-action="toggle-music" aria-pressed="false" title="Winter — Alexander Nakarada · CC BY 4.0">▶︎ Музыка</button>
           <span>BROWSER BUILD · v0.1</span>
         </div>
-      </div>
-      <div class="menu-profile-bar" role="group" aria-label="Профиль игрока">
-        <strong class="menu-profile-bar-nickname">${escapeHtml(profile.nickname)}</strong>
-        <span>УРОВЕНЬ <strong>${profile.level}</strong></span>
-        <span>БАЛАНС <strong class="credits">${profile.credits}</strong> кр.</span>
-        <span class="menu-profile-weapon">Оружие: ${selected.shortName}</span>
       </div>
       ${notice ? `<div class="shop-message">${notice}</div>` : ''}
       <div class="menu-grid">
@@ -254,14 +247,6 @@ function mainMenuTemplate() {
           </ul>
           <div class="info-note">Браузерная 3D-версия с локальным профилем.<br />Для игры нужна клавиатура и мышь.</div>
         </aside>
-      </div>
-      <div class="menu-footer">
-        <span>HTML5 · Three.js · без установки Godot</span>
-        <span class="music-credit">
-          Музыка: <a href="https://alexandernakarada.bandcamp.com/track/winter" target="_blank" rel="noopener noreferrer">Winter — Alexander Nakarada</a> ·
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a><br />
-          Модели: <a href="https://github.com/inhabitants/sint-3d" target="_blank" rel="noopener noreferrer">Sint.fyi Arsenal</a> · CC BY 4.0
-        </span>
       </div>
     </div>`;
 }
