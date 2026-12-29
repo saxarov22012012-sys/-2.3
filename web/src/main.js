@@ -50,6 +50,9 @@ const hud = {
 document.body.classList.toggle('touch-device', isTouchDevice);
 
 const STORAGE_KEY = 'taktika-web-profile-v1';
+const AUTH_STORAGE_KEY = 'taktika-web-auth-v1';
+const AUTH_SESSION_KEY = 'taktika-web-auth-session-v1';
+const AUTH_HASH_ITERATIONS = 100000;
 const WIN_LEVEL_REWARD = 10000;
 const defaultProfile = () => ({
   nickname: 'Игрок',
@@ -114,6 +117,8 @@ let activeGame = null;
 let loadingSequence = 0;
 let currentMode = '';
 let pendingMode = '';
+let authMode = 'login';
+let authBusy = false;
 let screenName = 'menu';
 let shopMessage = '';
 let caseMessage = '';
@@ -162,6 +167,109 @@ function saveProfile() {
     // The game still works when storage is disabled by the browser.
   }
   updateProfileHud();
+}
+
+function normalizeAuthNickname(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
+}
+
+function authNicknameKey(value) {
+  return normalizeAuthNickname(value).toLocaleLowerCase();
+}
+
+function readAuthAccount() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
+    if (!saved || typeof saved !== 'object') return null;
+    const nickname = normalizeAuthNickname(saved.nickname);
+    if (!nickname || typeof saved.salt !== 'string' || typeof saved.passwordHash !== 'string') return null;
+    const savedIterations = Number(saved.iterations);
+    return {
+      nickname,
+      nicknameKey: authNicknameKey(nickname),
+      salt: saved.salt,
+      passwordHash: saved.passwordHash,
+      iterations: Number.isFinite(savedIterations) && savedIterations >= 1000
+        ? Math.floor(savedIterations)
+        : AUTH_HASH_ITERATIONS,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readAuthSession() {
+  try {
+    return sessionStorage.getItem(AUTH_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clearAuthSession() {
+  try {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {
+    // Authentication is still required on the next load when storage is blocked.
+  }
+}
+
+function createAuthSalt() {
+  if (!globalThis.crypto?.getRandomValues) {
+    throw new Error('Браузер не поддерживает безопасную авторизацию.');
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashAuthPassword(password, salt, iterations = AUTH_HASH_ITERATIONS) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Браузер не поддерживает безопасную авторизацию.');
+  }
+  const encoder = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await globalThis.crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    salt: encoder.encode(salt),
+    iterations,
+    hash: 'SHA-256',
+  }, key, 256);
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function applyAuthenticatedProfile(account) {
+  if (profile.nickname === defaultProfile().nickname && profile.nickname !== account.nickname) {
+    profile.nickname = account.nickname;
+    saveProfile();
+  }
+}
+
+function startAuthenticatedSession(account) {
+  try {
+    sessionStorage.setItem(AUTH_SESSION_KEY, account.nickname);
+  } catch {
+    // The current tab can continue even when session storage is unavailable.
+  }
+  applyAuthenticatedProfile(account);
+  showMainMenu();
+}
+
+function initializeAuth() {
+  const account = readAuthAccount();
+  const session = readAuthSession();
+  if (account && session && authNicknameKey(session) === account.nicknameKey) {
+    startAuthenticatedSession(account);
+    return;
+  }
+  clearAuthSession();
+  showAuth(account ? 'login' : 'register');
 }
 
 function destroyGame() {
@@ -289,6 +397,103 @@ function showMainMenu() {
   pendingMode = '';
   notice = '';
   showMenu(mainMenuTemplate(), 'menu');
+}
+
+function showAuth(mode = authMode, message = '') {
+  const account = readAuthAccount();
+  const registering = mode === 'register' && !account;
+  authMode = registering ? 'register' : 'login';
+  const nickname = account?.nickname || profile.nickname;
+  showMenu(`
+    <div class="menu-shell auth-shell">
+      <div class="topline"></div>
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="eyebrow">Counter Strike 2.33 / WEB</div>
+        <h1 id="auth-title">${registering ? 'РЕГИСТРАЦИЯ' : 'ВХОД В ИГРУ'}</h1>
+        <p>${registering ? 'Создайте локальный аккаунт, чтобы начать игру.' : 'Введите никнейм и пароль, чтобы продолжить.'}</p>
+        <form id="auth-form" class="auth-form">
+          <label for="auth-nickname">Никнейм</label>
+          <input id="auth-nickname" name="nickname" type="text" maxlength="24" required autocomplete="username" value="${escapeHtml(nickname)}" />
+          <label for="auth-password">Пароль</label>
+          <input id="auth-password" name="password" type="password" required autocomplete="${registering ? 'new-password' : 'current-password'}" />
+          <div id="auth-message" class="auth-message ${message ? 'error' : 'hidden'}" role="alert">${escapeHtml(message)}</div>
+          <button class="button primary" type="submit">${registering ? 'Создать аккаунт' : 'Войти'}</button>
+        </form>
+        ${!account ? `<div class="auth-switch">
+          <span>${registering ? 'Уже есть аккаунт?' : 'Нет аккаунта?'}</span>
+          <button type="button" class="button secondary" data-action="auth-switch">${registering ? 'Войти' : 'Создать аккаунт'}</button>
+        </div>` : ''}
+        <p class="auth-note">Локальная авторизация работает в этом браузере. Пароль сохраняется только в виде PBKDF2-хеша; игровой прогресс остаётся в локальном профиле.</p>
+      </section>
+    </div>`, 'auth');
+}
+
+function showAuthError(message) {
+  const element = menuScreen.querySelector('#auth-message');
+  if (element) {
+    element.textContent = message;
+    element.className = 'auth-message error';
+  }
+}
+
+async function handleAuthSubmit(form) {
+  if (authBusy) return;
+  const nickname = normalizeAuthNickname(form.elements.nickname.value);
+  const password = form.elements.password.value;
+  if (!nickname || !password) {
+    showAuthError('Заполните никнейм и пароль.');
+    return;
+  }
+  const mode = authMode;
+  const submitButton = form.querySelector('[type="submit"]');
+  authBusy = true;
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = 'Проверка...';
+  }
+  try {
+    const account = readAuthAccount();
+    if (mode === 'register') {
+      if (account) {
+        showAuthError('Локальный аккаунт уже создан. Войдите в него.');
+        return;
+      }
+      const salt = createAuthSalt();
+      const passwordHash = await hashAuthPassword(password, salt);
+      const newAccount = {
+        nickname,
+        nicknameKey: authNicknameKey(nickname),
+        salt,
+        passwordHash,
+        iterations: AUTH_HASH_ITERATIONS,
+      };
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newAccount));
+      startAuthenticatedSession(newAccount);
+    } else {
+      if (!account) {
+        showAuthError('Аккаунт не найден. Создайте его через «Создать аккаунт».');
+        return;
+      }
+      if (account.nicknameKey !== authNicknameKey(nickname)) {
+        showAuthError('Неверный никнейм или пароль.');
+        return;
+      }
+      const passwordHash = await hashAuthPassword(password, account.salt, account.iterations);
+      if (passwordHash !== account.passwordHash) {
+        showAuthError('Неверный никнейм или пароль.');
+        return;
+      }
+      startAuthenticatedSession(account);
+    }
+  } catch {
+    showAuthError('Не удалось выполнить авторизацию. Проверьте хранилище браузера и попробуйте снова.');
+  } finally {
+    authBusy = false;
+    if (submitButton?.isConnected) {
+      submitButton.disabled = false;
+      submitButton.textContent = mode === 'register' ? 'Создать аккаунт' : 'Войти';
+    }
+  }
 }
 
 function showModes() {
@@ -866,7 +1071,10 @@ menuScreen.addEventListener('click', (event) => {
   const button = event.target.closest?.('button');
   if (!button) return;
   const action = button.dataset.action;
-  if (action === 'play') showModes();
+  if (action === 'auth-switch') {
+    if (authBusy) return;
+    showAuth(authMode === 'register' ? 'login' : 'register');
+  } else if (action === 'play') showModes();
   else if (action === 'toggle-music') setMusicEnabled(!musicEnabled);
   else if (action === 'shop') { shopMessage = ''; showShop(); }
   else if (action === 'inventory') showInventory();
@@ -896,13 +1104,22 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'replay' && MODES[currentMode]) showTeamSelection(currentMode);
 });
 
-menuScreen.addEventListener('submit', (event) => {
+menuScreen.addEventListener('submit', async (event) => {
+  if (event.target.id === 'auth-form') {
+    event.preventDefault();
+    await handleAuthSubmit(event.target);
+    return;
+  }
   if (event.target.id !== 'admin-weapon-form') return;
   event.preventDefault();
   grantWeaponFromAdmin();
 });
 
 menuScreen.addEventListener('input', (event) => {
+  if (event.target.closest?.('#auth-form')) {
+    menuScreen.querySelector('#auth-message')?.classList.add('hidden');
+    return;
+  }
   if (event.target.id === 'admin-nickname' || event.target.id === 'admin-weapon') {
     adminMessage = '';
     menuScreen.querySelector('#admin-message')?.classList.add('hidden');
@@ -976,4 +1193,4 @@ document.querySelector('#resume-button').addEventListener('click', () => activeG
 document.querySelector('#pause-exit-button').addEventListener('click', () => activeGame?.requestExit());
 
 setupTouchControls(() => activeGame);
-showMainMenu();
+initializeAuth();
