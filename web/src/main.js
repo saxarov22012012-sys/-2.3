@@ -12,7 +12,6 @@ const lockHint = document.querySelector('#lock-hint');
 const hud = {
   mode: document.querySelector('#hud-mode'),
   objective: document.querySelector('#hud-objective'),
-  score: document.querySelector('#hud-score'),
   health: document.querySelector('#hud-health'),
   kills: document.querySelector('#hud-kills'),
   deaths: document.querySelector('#hud-deaths'),
@@ -578,7 +577,6 @@ function renderScoreboard(data) {
 function updateHud(data) {
   hud.mode.textContent = data.mode;
   hud.objective.textContent = data.objective;
-  hud.score.textContent = data.score;
   hud.health.textContent = data.alive ? data.health : '—';
   hud.health.style.color = data.alive ? 'var(--green)' : 'var(--red)';
   hud.kills.textContent = data.kills ?? 0;
@@ -613,7 +611,6 @@ function startGame(mode) {
   hud.deaths.textContent = '0';
   hud.mode.textContent = `Dust 2 · ${MODES[mode].name}`;
   hud.objective.textContent = '';
-  hud.score.textContent = '';
   hud.health.textContent = '100';
   hud.weapon.textContent = WEAPONS[profile.selectedWeapon].shortName;
   hud.ammo.textContent = '—';
