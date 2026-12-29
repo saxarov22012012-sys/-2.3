@@ -616,7 +616,7 @@ function showInventory() {
         </div>
         <div class="collection-card-content">
           <div class="collection-card-meta">
-            <span class="weapon-type-badge">${weapon.automatic ? 'АВТОМАТ' : 'ПИСТОЛЕТ'}</span>
+            <span class="weapon-type-badge">${weapon.type || (weapon.automatic ? 'АВТОМАТ' : 'ПИСТОЛЕТ')}</span>
             <span class="collection-card-weapon">${weapon.shortName}</span>
           </div>
           <h3 class="collection-card-title">${weapon.name}</h3>

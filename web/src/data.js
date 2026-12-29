@@ -41,6 +41,22 @@ export const WEAPONS = {
     color: 0xf27a40,
     cssColor: '#f27a40',
   },
+  shotgun: {
+    name: 'Дробовик SG-12',
+    shortName: 'SG-12',
+    description: 'Мощный дробовик для близкой дистанции.',
+    damage: 62,
+    rate: 0.62,
+    magazine: 6,
+    reserve: 30,
+    spread: 0.028,
+    price: 2200,
+    automatic: false,
+    type: 'ДРОБОВИК',
+    reloadTime: 1.8,
+    color: 0x65dda4,
+    cssColor: '#65dda4',
+  },
 };
 
 export const MODES = {
@@ -70,7 +86,7 @@ export const MODES = {
 };
 
 export const ARMS_SEQUENCE = ['pistol', 'smg', 'rifle'];
-export const WEAPON_ORDER = ['pistol', 'smg', 'rifle'];
+export const WEAPON_ORDER = ['pistol', 'smg', 'rifle', 'shotgun'];
 
 export const DEFAULT_TEAM_NAMES = Object.freeze({
   blue: 'Спецназ',

@@ -88,6 +88,26 @@ const SHOT_SOUNDS = {
     tailVolume: 0.18,
     tailDecay: 9,
   },
+  shotgun: {
+    duration: 0.28,
+    startFrequency: 105,
+    endFrequency: 35,
+    wave: 'sine',
+    volume: 0.28,
+    noiseFrequency: 600,
+    noiseVolume: 1.0,
+    filterType: 'lowpass',
+    filterQ: 0.7,
+    effectDuration: 0.75,
+    crackVolume: 0.60,
+    clickDelay: 0.065,
+    clickFrequency: 1400,
+    clickVolume: 0.14,
+    reflections: [0.065, 0.13, 0.23, 0.36],
+    reflectionVolume: 0.16,
+    tailVolume: 0.22,
+    tailDecay: 8,
+  },
 };
 
 // A gunshot is more than a tone plus white noise. The blast layer supplies the
@@ -156,6 +176,7 @@ const WEAPON_VIEWS = {
   pistol: { x: 0.32, y: -0.28, z: -0.90, scale: 0.62, yaw: 0.32 },
   smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
   rifle: { x: 0.32, y: -0.35, z: -1.05, scale: 0.70, yaw: 0.45 },
+  shotgun: { x: 0.34, y: -0.34, z: -1.02, scale: 0.72, yaw: 0.30 },
 };
 const BOT_WEAPON_IDS = ['pistol', 'smg', 'rifle'];
 const BOT_WEAPON_LAYOUTS = {
@@ -167,6 +188,7 @@ const RECOIL = {
   pistol: { pitch: 0.035, yaw: 0.008, distance: 0.080, tilt: 0.12 },
   smg: { pitch: 0.018, yaw: 0.006, distance: 0.055, tilt: 0.075 },
   rifle: { pitch: 0.055, yaw: 0.010, distance: 0.110, tilt: 0.16 },
+  shotgun: { pitch: 0.075, yaw: 0.014, distance: 0.140, tilt: 0.20 },
 };
 const MAP_HALF = 32;
 const MAP_SCALE = 1.25;
@@ -294,6 +316,13 @@ export class ArenaGame {
     this.reserve = 0;
     this.reloading = false;
     this.reloadTimer = 0;
+    this.reloadDuration = 1.35;
+    this.inspectActive = false;
+    this.inspectTimer = 0;
+    this.inspectDuration = 0.45;
+    this.inspectYaw = 0;
+    this.inspectPitch = 0;
+    this.inspectZoom = 1;
     this.shotCooldown = 0;
     this.recoil = { pitch: 0, yaw: 0, kick: 0 };
     this.inputLock = 0.35;
@@ -338,7 +367,9 @@ export class ArenaGame {
     this.weaponModelRequest = 0;
     this.weaponModelLoads = 0;
     this.weaponModelErrors = 0;
-    this.weaponModelPreloads = Promise.all(Object.keys(WEAPONS).map((id) => this.weaponModels.load(id).catch(() => null)));
+    this.weaponModelPreloads = Promise.all(Object.keys(WEAPONS)
+      .filter((id) => this.weaponModels.has(id))
+      .map((id) => this.weaponModels.load(id).catch(() => null)));
 
     this.buildWorld();
     this.buildPlayer();
@@ -362,7 +393,7 @@ export class ArenaGame {
     const canvas = this.renderer.domElement;
     this.listen(window, 'resize', () => this.resize());
     this.listen(window, 'keydown', (event) => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE', 'Tab', 'Escape'].includes(event.code)) {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE', 'KeyF', 'Tab', 'Escape'].includes(event.code)) {
         event.preventDefault();
       }
       if (event.code === 'Escape') {
@@ -384,9 +415,11 @@ export class ArenaGame {
       if (!this.running || this.paused) return;
       if (!event.repeat && event.code === 'KeyR') this.startReload();
       if (!event.repeat && event.code === 'KeyE') this.interact();
+      if (!event.repeat && event.code === 'KeyF') this.inspectWeapon();
       if (!event.repeat && event.code === 'Digit1') this.switchWeapon('pistol');
       if (!event.repeat && event.code === 'Digit2') this.switchWeapon('smg');
       if (!event.repeat && event.code === 'Digit3') this.switchWeapon('rifle');
+      if (!event.repeat && event.code === 'Digit5') this.switchWeapon('shotgun');
       if (!event.repeat && (event.code === 'KeyG' || event.code === 'Digit4')) this.toggleMolotov();
       this.keys[event.code] = true;
     });
@@ -407,6 +440,7 @@ export class ArenaGame {
     this.listen(canvas, 'mousedown', (event) => {
       if (event.button === 2) {
         event.preventDefault();
+        this.inspectWeapon();
         return;
       }
       if (event.button !== 0 || !this.running || this.paused) return;
@@ -414,6 +448,10 @@ export class ArenaGame {
       this.dragging = true;
       this.lastMouseX = event.clientX;
       this.lastMouseY = event.clientY;
+      if (this.inspectActive) {
+        this.requestLock();
+        return;
+      }
       if (this.molotovEquipped) {
         this.throwMolotov();
         return;
@@ -421,6 +459,12 @@ export class ArenaGame {
       this.mouseDown = true;
       this.requestLock();
     });
+    this.listen(canvas, 'contextmenu', (event) => event.preventDefault());
+    this.listen(canvas, 'wheel', (event) => {
+      if (!this.inspectActive) return;
+      event.preventDefault();
+      this.inspectZoom = THREE.MathUtils.clamp(this.inspectZoom + Math.sign(event.deltaY) * 0.08, 0.72, 1.35);
+    }, { passive: false });
     this.listen(window, 'mouseup', (event) => {
       if (event.button === 0) {
         this.mouseDown = false;
@@ -441,6 +485,12 @@ export class ArenaGame {
         this.lastMouseX = event.clientX;
         this.lastMouseY = event.clientY;
       } else {
+        return;
+      }
+      if (this.inspectActive) {
+        const sensitivity = 0.008 * this.sensitivity;
+        this.inspectYaw -= dx * sensitivity;
+        this.inspectPitch = THREE.MathUtils.clamp(this.inspectPitch - dy * sensitivity, -1.2, 1.2);
         return;
       }
       const sensitivity = 0.0022 * this.sensitivity;
@@ -1016,6 +1066,7 @@ export class ArenaGame {
   }
 
   async loadDetailedWeaponModel(weaponId, skinColor, request) {
+    if (!this.weaponModels.has(weaponId)) return;
     try {
       const model = await this.weaponModels.create(weaponId, skinColor);
       if (this.destroyed || request !== this.weaponModelRequest || this.molotovEquipped || this.currentWeapon !== weaponId) {
@@ -1143,7 +1194,29 @@ export class ArenaGame {
         box([0.014, 0.018, 0.17], accent, [0.071, -0.16 - index * 0.07, -0.29], [-0.12, 0, 0]);
       }
       box([0.035, 0.09, 0.035], darkMetal, [0, -0.10, -0.18], [-0.2, 0, 0]);
-    } else {
+    } else if (weaponId === 'shotgun') {
+      box([0.22, 0.18, 0.70], skinMaterial, [0, 0.03, -0.38]);
+      cylinder(0.045, 0.82, darkMetal, [0, 0.07, -1.00]);
+      cylinder(0.035, 0.68, darkMetal, [0, -0.055, -0.96]);
+      muzzle(0.06, [0, 0.07, -1.43]);
+      box([0.21, 0.14, 0.32], polymer, [0, -0.08, -0.82]);
+      for (let index = 0; index < 4; index += 1) {
+        box([0.215, 0.018, 0.025], accent, [0, -0.08, -0.72 - index * 0.065]);
+      }
+      box([0.16, 0.18, 0.34], polymer, [0, 0.01, 0.18]);
+      box([0.19, 0.24, 0.09], accent, [0, 0.01, 0.38]);
+      box([0.13, 0.30, 0.16], polymer, [0, -0.25, 0.02], [-0.18, 0, 0]);
+      box([0.12, 0.035, 0.18], accent, [0, -0.13, -0.12]);
+      rail(0.28, -0.34, 0.15, 4);
+      ejectionPort(0.116, 0.06, -0.36);
+      screw(0.116, 0.02, -0.16);
+      screw(0.116, 0.02, -0.56);
+      for (let index = 0; index < 3; index += 1) {
+        cylinder(0.022, 0.09, index === 1 ? skinMaterial : accent, [0.13, -0.02, -0.20 - index * 0.10], [0, 0, Math.PI / 2], 12);
+      }
+      box([0.025, 0.045, 0.035], accent, [0, 0.15, -1.20]);
+      box([0.04, 0.018, 0.018], sightMaterial, [0, 0.18, -1.20]);
+    } else if (weaponId === 'rifle') {
       box([0.20, 0.18, 0.72], skinMaterial, [0, 0.03, -0.36]);
       rail(0.62, -0.36, 0.15, 8);
       box([0.17, 0.15, 0.40], polymer, [0, 0.02, -0.69]);
@@ -1411,6 +1484,8 @@ export class ArenaGame {
     this.reserve = data.reserve;
     this.reloading = false;
     this.reloadTimer = 0;
+    this.reloadDuration = 1.35;
+    this.resetInspect();
     this.shotCooldown = 0.2;
     this.updateWeaponModel();
   }
@@ -1426,6 +1501,7 @@ export class ArenaGame {
     this.touchFire = false;
     this.reloading = false;
     this.reloadTimer = 0;
+    this.resetInspect();
     this.updateWeaponModel();
     this.showMessage(this.molotovEquipped ? 'Молотов выбран. ЛКМ — бросок' : WEAPONS[this.currentWeapon].name, 1.5);
     this.emitHud();
@@ -1444,9 +1520,15 @@ export class ArenaGame {
     if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.reloading || this.molotovEquipped) return;
     const data = WEAPONS[this.currentWeapon];
     if (this.ammo >= data.magazine || this.reserve <= 0) return;
+    const reloadTime = data.reloadTime || 1.35;
     this.reloading = true;
-    this.reloadTimer = 1.35;
-    this.showMessage('Перезарядка...', 1.35);
+    this.reloadDuration = reloadTime;
+    this.reloadTimer = reloadTime;
+    this.resetInspect();
+    this.mouseDown = false;
+    this.touchFire = false;
+    this.showMessage('Перезарядка...', reloadTime);
+    this.emitHud();
   }
 
   finishReload() {
@@ -1456,12 +1538,53 @@ export class ArenaGame {
     this.ammo += loaded;
     this.reserve -= loaded;
     this.reloading = false;
+    this.reloadTimer = 0;
+    this.emitHud();
+  }
+
+  resetInspect() {
+    this.inspectActive = false;
+    this.inspectTimer = 0;
+    this.inspectYaw = 0;
+    this.inspectPitch = 0;
+    this.inspectZoom = 1;
+  }
+
+  inspectWeapon() {
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive) return;
+    if (this.inspectActive) {
+      this.inspectActive = false;
+      this.mouseDown = false;
+      this.touchFire = false;
+      this.dragging = false;
+      this.showMessage(WEAPONS[this.currentWeapon].name, 1);
+      this.emitHud();
+      return;
+    }
+    if (this.reloading || this.molotovEquipped || this.scoreboardVisible || this.inspectTimer > 0) return;
+    this.inspectActive = true;
+    this.inspectTimer = 0;
+    this.inspectYaw = 0.35;
+    this.inspectPitch = 0;
+    this.inspectZoom = 1;
+    this.mouseDown = false;
+    this.touchFire = false;
+    this.showMessage('Осмотр: мышь — поворот, колесо — масштаб, F — выход', 2.5);
+    this.requestLock();
+    this.emitHud();
   }
 
   shoot() {
     if (!this.roundActive) return;
     if (this.molotovEquipped) {
       this.throwMolotov();
+      return;
+    }
+    if (this.inspectActive) {
+      this.inspectActive = false;
+      this.mouseDown = false;
+      this.touchFire = false;
+      this.dragging = false;
       return;
     }
     if (!this.running || this.paused || !this.player.alive || this.reloading || this.shotCooldown > 0) return;
@@ -1885,7 +2008,7 @@ export class ArenaGame {
       this.throwMolotov();
       return;
     }
-    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible || this.inspectActive) return;
     this.ensureAudio();
     this.touchFire = true;
   }
@@ -1896,6 +2019,12 @@ export class ArenaGame {
 
   lookTouch(dx, dy) {
     if (!this.running || this.paused || !this.player.alive || this.scoreboardVisible) return;
+    if (this.inspectActive) {
+      const sensitivity = 0.008 * this.sensitivity;
+      this.inspectYaw -= dx * sensitivity;
+      this.inspectPitch = THREE.MathUtils.clamp(this.inspectPitch - dy * sensitivity, -1.2, 1.2);
+      return;
+    }
     const sensitivity = 0.004 * this.sensitivity;
     this.player.yaw -= dx * sensitivity;
     this.player.pitch = THREE.MathUtils.clamp(this.player.pitch - dy * sensitivity, -1.35, 1.35);
@@ -2237,6 +2366,8 @@ export class ArenaGame {
     this.weaponGroup.visible = this.player.alive;
     const portraitTouch = this.touchDevice && this.container.clientWidth < this.container.clientHeight;
     const view = this.weaponView;
+    const baseScale = this.molotovEquipped ? 0.72 : (view?.scale ?? 0.72);
+    this.weaponGroup.scale.setScalar(baseScale);
     this.weaponGroup.position.x = portraitTouch ? 0.20 : (view?.x ?? 0.32);
     this.weaponGroup.position.y = (view?.y ?? -0.25) + bob * 0.5;
     if (recoil) {
@@ -2245,6 +2376,30 @@ export class ArenaGame {
     } else {
       this.weaponGroup.position.z = -0.72;
       this.weaponGroup.rotation.set(0, 0, 0);
+    }
+
+    if (!this.molotovEquipped && this.reloading) {
+      const duration = this.reloadDuration || 1.35;
+      const progress = THREE.MathUtils.clamp(1 - this.reloadTimer / duration, 0, 1);
+      const dip = Math.sin(progress * Math.PI);
+      this.weaponGroup.position.y -= dip * 0.26;
+      this.weaponGroup.position.z += dip * 0.10;
+      this.weaponGroup.rotation.x += dip * 0.52;
+      this.weaponGroup.rotation.z += Math.sin(progress * Math.PI * 2) * 0.10;
+    }
+
+    const inspectProgress = THREE.MathUtils.clamp(
+      this.inspectTimer / (this.inspectDuration || 0.45), 0, 1,
+    );
+    const inspectAmount = THREE.MathUtils.smoothstep(inspectProgress, 0, 1);
+    if (!this.molotovEquipped && inspectAmount > 0) {
+      this.weaponGroup.position.x = THREE.MathUtils.lerp(this.weaponGroup.position.x, 0, inspectAmount);
+      this.weaponGroup.position.y += inspectAmount * 0.18;
+      this.weaponGroup.position.z += inspectAmount * 0.25;
+      this.weaponGroup.rotation.x += this.inspectPitch * inspectAmount - inspectAmount * 0.08;
+      this.weaponGroup.rotation.y += this.inspectYaw * inspectAmount;
+      this.weaponGroup.rotation.z += inspectAmount * 0.12;
+      this.weaponGroup.scale.setScalar(baseScale * (1 + (this.inspectZoom - 1) * inspectAmount));
     }
   }
 
@@ -2521,6 +2676,7 @@ export class ArenaGame {
     this.deaths += 1;
     if (attacker && typeof attacker === 'object') attacker.kills += 1;
     this.mouseDown = false;
+    this.resetInspect();
     this.resetTouchInput();
     this.playerHitbox.visible = false;
     this.weaponGroup.visible = false;
@@ -2872,6 +3028,11 @@ export class ArenaGame {
     this.messageTimer = Math.max(0, this.messageTimer - dt);
     this.flashTimer = Math.max(0, this.flashTimer - dt);
     this.muzzleFlash.visible = this.flashTimer > 0;
+    if (this.inspectActive && !this.reloading && !this.molotovEquipped) {
+      this.inspectTimer = Math.min(this.inspectDuration, this.inspectTimer + dt);
+    } else if (!this.inspectActive && this.inspectTimer > 0) {
+      this.inspectTimer = Math.max(0, this.inspectTimer - dt);
+    }
     if (this.reloading) {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) this.finishReload();
@@ -3039,7 +3200,10 @@ export class ArenaGame {
     const next = Boolean(visible);
     if (this.scoreboardVisible === next) return;
     this.scoreboardVisible = next;
-    if (next) this.resetTouchInput();
+    if (next) {
+      this.resetInspect();
+      this.resetTouchInput();
+    }
     this.emitHud();
   }
 
@@ -3172,6 +3336,7 @@ export class ArenaGame {
     this.resetTouchInput();
     this.mouseDown = false;
     this.dragging = false;
+    if (this.paused) this.resetInspect();
     if (this.paused) this.exitLock();
     else this.requestLock();
     this.callbacks.onPause?.(this.paused);
