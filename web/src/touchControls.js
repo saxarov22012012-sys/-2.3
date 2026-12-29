@@ -115,6 +115,8 @@ export function setupTouchControls(getGame) {
         game.queueTouchJump();
       } else if (action === 'reload') {
         game.startReload();
+      } else if (action === 'inspect') {
+        game.inspectWeapon();
       } else if (action === 'interact') {
         game.interact();
       } else if (action === 'molotov') {

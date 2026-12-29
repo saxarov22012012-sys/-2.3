@@ -466,6 +466,7 @@ body.scoreboard-open .touch-controls { visibility: hidden; }
 .touch-pause { top: 84px; right: 16px; z-index: 3; width: 44px; height: 44px; }
 .touch-score { right: 110px; bottom: 200px; font-size: 12px; }
 .touch-reload { right: 20px; bottom: 200px; }
+.touch-inspect { left: 20px; bottom: 300px; width: 48px; height: 48px; font-size: 14px; }
 .touch-interact { left: 20px; bottom: 230px; }
 .touch-jump { right: 110px; bottom: 110px; }
 .touch-fire { right: 20px; bottom: 110px; width: 76px; height: 76px; border-color: rgba(245, 163, 75, 0.55); background: rgba(245, 163, 75, 0.22); font-size: 14px; }
@@ -661,6 +662,7 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .touch-joystick-knob { width: 40px; height: 40px; margin: -20px; }
   .touch-button { width: 48px; height: 48px; font-size: 16px; }
   .touch-pause { top: 72px; right: 16px; width: 44px; height: 44px; }
+  .touch-inspect { left: 120px; bottom: 172px; width: 44px; height: 44px; }
   .touch-interact { left: 120px; bottom: 100px; }
   .touch-score { right: 92px; bottom: 172px; font-size: 11px; }
   .touch-reload { right: 16px; bottom: 172px; }

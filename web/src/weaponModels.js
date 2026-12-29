@@ -71,6 +71,10 @@ export class WeaponModelLibrary {
     this.assets = new Map();
   }
 
+  has(id) {
+    return Boolean(sources[id]);
+  }
+
   load(id) {
     const source = sources[id];
     if (!source) return Promise.reject(new Error(`Unknown weapon model: ${id}`));
