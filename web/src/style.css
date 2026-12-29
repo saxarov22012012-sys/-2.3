@@ -144,43 +144,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .menu-profile-stats { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 .menu-profile-stats strong { color: var(--orange); font-size: 16px; }
 .menu-profile-stats span:first-child strong { color: var(--cyan); }
-.menu-footer { display: flex; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 20px; }
-.credits { color: var(--orange); }
-.menu-profile-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 18px;
-  margin-top: 18px;
-  padding: 12px 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-}
-@media (min-width: 801px) and (min-height: 701px) {
-  .menu-shell { padding-bottom: 104px; }
-  .menu-profile-bar {
-    position: fixed;
-    left: 50%;
-    bottom: 14px;
-    z-index: 30;
-    transform: translateX(-50%);
-    width: min(1064px, calc(100% - 48px));
-    margin: 0;
-    background: rgba(7, 16, 29, 0.95);
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
-  }
-}
-.menu-profile-bar strong { color: var(--cyan); font-size: 15px; }
-.menu-profile-bar .menu-profile-bar-nickname { color: #ffffff; font-size: 17px; letter-spacing: 0.02em; }
-.menu-profile-bar strong.credits { color: var(--orange); }
-.music-credit a { color: var(--cyan); text-decoration: none; }
-.music-credit a:hover { text-decoration: underline; }
-
 .button {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -478,12 +441,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .shop-balance { white-space: normal; font-size: 18px; }
   .menu-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0; }
   .menu-actions .button { min-height: 54px; }
-  .menu-footer { display: block; line-height: 1.7; }
-  .menu-footer span { display: block; }
-  .menu-profile-bar { gap: 4px 12px; margin-top: 14px; padding: 10px 12px; font-size: 11px; }
-  .menu-profile-bar strong { font-size: 13px; }
-  .menu-profile-bar .menu-profile-bar-nickname { font-size: 15px; }
-  .menu-profile-bar .menu-profile-weapon { display: none; }
   .mode-card { grid-template-columns: 1fr; gap: 16px; }
   .shop-card { grid-template-columns: 1fr; gap: 16px; }
   .setting { grid-template-columns: 1fr; gap: 12px; }
@@ -557,17 +514,4 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .hud-health-value { font-size: 20px; }
   .hud-ammo-value { font-size: 16px; }
   .hud-score { font-size: 10px; }
-}
-
-@media (max-height: 520px) {
-  .menu-shell { padding-top: 16px; padding-bottom: 16px; }
-  .topline { height: 44px; margin-top: -16px; margin-bottom: 10px; }
-  .brand h1 { font-size: 30px; }
-  .brand p { margin-top: 6px; font-size: 14px; }
-  .version { margin-top: 8px; }
-  .menu-profile-bar { margin-top: 10px; padding: 8px 12px; }
-  .menu-grid { padding: 18px 0; gap: 18px; align-items: start; }
-  .menu-actions { gap: 10px; }
-  .menu-actions .button { min-height: 46px; font-size: 18px; }
-  .menu-actions .menu-button-grid .button { min-height: 44px; font-size: 15px; }
 }
