@@ -217,6 +217,12 @@ function mainMenuTemplate() {
           <span>BROWSER BUILD · v0.1</span>
         </div>
       </div>
+      <div class="menu-profile-bar" role="group" aria-label="Профиль игрока">
+        <strong class="menu-profile-bar-nickname">${escapeHtml(profile.nickname)}</strong>
+        <span>УРОВЕНЬ <strong>${profile.level}</strong></span>
+        <span>БАЛАНС <strong class="credits">${profile.credits}</strong> кр.</span>
+        <span class="menu-profile-weapon">Оружие: ${selected.shortName}</span>
+      </div>
       ${notice ? `<div class="shop-message">${notice}</div>` : ''}
       <div class="menu-grid">
         <div class="menu-actions">
@@ -250,12 +256,6 @@ function mainMenuTemplate() {
         </aside>
       </div>
       <div class="menu-footer">
-        <span class="menu-footer-profile" aria-label="Профиль игрока">
-          <strong class="menu-footer-nickname">${escapeHtml(profile.nickname)}</strong> ·
-          Уровень <strong>${profile.level}</strong> ·
-          Баланс <strong class="credits">${profile.credits}</strong> кр. ·
-          Оружие: ${selected.shortName}
-        </span>
         <span>HTML5 · Three.js · без установки Godot</span>
         <span class="music-credit">
           Музыка: <a href="https://alexandernakarada.bandcamp.com/track/winter" target="_blank" rel="noopener noreferrer">Winter — Alexander Nakarada</a> ·
