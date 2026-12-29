@@ -8,6 +8,10 @@ const sceneContainer = document.querySelector('#scene');
 const menuScreen = document.querySelector('#menu-screen');
 const gameUI = document.querySelector('#game-ui');
 const pauseMenu = document.querySelector('#pause-menu');
+const loadingScreen = document.querySelector('#loading-screen');
+const loadingMode = document.querySelector('#loading-mode');
+const loadingStatus = document.querySelector('#loading-status');
+const loadingProgress = document.querySelector('#loading-progress');
 const lockHint = document.querySelector('#lock-hint');
 const hud = {
   mode: document.querySelector('#hud-mode'),
@@ -28,6 +32,9 @@ const hud = {
   scoreboard: document.querySelector('#scoreboard'),
   scoreboardSummary: document.querySelector('#scoreboard-summary'),
   scoreboardRows: document.querySelector('#scoreboard-rows'),
+  pauseScoreboard: document.querySelector('#pause-scoreboard'),
+  pauseScoreboardSummary: document.querySelector('#pause-scoreboard-summary'),
+  pauseScoreboardRows: document.querySelector('#pause-scoreboard-rows'),
 };
 
 document.body.classList.toggle('touch-device', isTouchDevice);
@@ -90,6 +97,7 @@ function loadProfile() {
 let profile = loadProfile();
 updateProfileHud();
 let activeGame = null;
+let loadingSequence = 0;
 let currentMode = '';
 let screenName = 'menu';
 let shopMessage = '';
@@ -140,6 +148,8 @@ function saveProfile() {
 }
 
 function destroyGame() {
+  loadingSequence += 1;
+  loadingScreen.classList.add('hidden');
   if (activeGame) {
     activeGame.destroy();
     activeGame = null;
@@ -147,6 +157,7 @@ function destroyGame() {
   pauseMenu.classList.add('hidden');
   lockHint.classList.add('hidden');
   hud.scoreboard.classList.add('hidden');
+  hud.pauseScoreboard.classList.add('hidden');
   document.body.classList.remove('scoreboard-open');
 }
 
@@ -509,7 +520,7 @@ function showSettings() {
           <label class="check-setting"><input data-setting="fullscreen" type="checkbox" ${profile.fullscreen ? 'checked' : ''} /> Включить</label>
           <span></span>
         </div>
-        <p class="controls-note">Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P — пауза, Esc — главное меню.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
+        <p class="controls-note">Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P / Esc — пауза с таблицей игроков.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'settings');
@@ -551,9 +562,8 @@ function showResult(result) {
     </div>`, 'result');
 }
 
-function renderScoreboard(data) {
-  const round = data.totalRounds > 1 ? ` · раунд ${data.roundNumber}/${data.totalRounds}` : '';
-  hud.scoreboardSummary.textContent = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy}${round} · ${data.timeLeft}`;
+function renderScoreboardRows(tbody, data) {
+  if (!tbody) return;
   const rows = data.rows.map((row) => {
     const tableRow = document.createElement('tr');
     tableRow.className = `${row.isPlayer ? 'is-player ' : ''}team-${row.team}`;
@@ -571,7 +581,16 @@ function renderScoreboard(data) {
     }
     return tableRow;
   });
-  hud.scoreboardRows.replaceChildren(...rows);
+  tbody.replaceChildren(...rows);
+}
+
+function renderScoreboard(data) {
+  const round = data.totalRounds > 1 ? ` · раунд ${data.roundNumber}/${data.totalRounds}` : '';
+  const summary = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy}${round} · ${data.timeLeft}`;
+  if (hud.scoreboardSummary) hud.scoreboardSummary.textContent = summary;
+  if (hud.pauseScoreboardSummary) hud.pauseScoreboardSummary.textContent = summary;
+  renderScoreboardRows(hud.scoreboardRows, data);
+  renderScoreboardRows(hud.pauseScoreboardRows, data);
 }
 
 function updateHud(data) {
@@ -588,25 +607,28 @@ function updateHud(data) {
   if (hud.teamRedScore) hud.teamRedScore.textContent = String(data.scoreEnemy ?? 0);
   if (hud.matchTime) hud.matchTime.textContent = data.matchTime || '00:00';
   if (hud.matchCaption) hud.matchCaption.textContent = data.matchCaption || 'МАТЧ';
-  const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
+  const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard && !data.paused);
+  const showPauseScoreboard = Boolean(data.paused && data.scoreboard);
   hud.scoreboard.classList.toggle('hidden', !showScoreboard);
-  document.body.classList.toggle('scoreboard-open', showScoreboard);
-  if (showScoreboard) renderScoreboard(data.scoreboard);
+  hud.pauseScoreboard.classList.toggle('hidden', !showPauseScoreboard);
+  document.body.classList.toggle('scoreboard-open', showScoreboard || showPauseScoreboard);
+  if (showScoreboard || showPauseScoreboard) renderScoreboard(data.scoreboard);
 }
 
-function startGame(mode) {
+async function startGame(mode) {
   if (!MODES[mode]) return;
   destroyGame();
   updateProfileHud();
   notice = '';
   currentMode = mode;
-  screenName = 'game';
+  screenName = 'loading';
   menuScreen.classList.add('hidden');
-  sceneContainer.classList.remove('hidden');
-  gameUI.classList.remove('hidden');
+  sceneContainer.classList.add('hidden');
+  gameUI.classList.add('hidden');
   pauseMenu.classList.add('hidden');
-  lockHint.classList.toggle('hidden', isTouchDevice);
+  lockHint.classList.add('hidden');
   hud.scoreboard.classList.add('hidden');
+  hud.pauseScoreboard.classList.add('hidden');
   hud.kills.textContent = '0';
   hud.deaths.textContent = '0';
   hud.mode.textContent = `Dust 2 · ${MODES[mode].name}`;
@@ -615,6 +637,20 @@ function startGame(mode) {
   hud.weapon.textContent = WEAPONS[profile.selectedWeapon].shortName;
   hud.ammo.textContent = '—';
   hud.message.textContent = '';
+
+  const sequence = ++loadingSequence;
+  loadingMode.textContent = MODES[mode].name;
+  loadingStatus.textContent = 'подбор игры...';
+  loadingProgress.style.width = '14%';
+  loadingScreen.classList.remove('hidden');
+
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  if (sequence !== loadingSequence) return;
+  loadingStatus.textContent = 'загрузка режима...';
+  loadingProgress.style.width = '68%';
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  if (sequence !== loadingSequence) return;
+
   try {
     activeGame = new ArenaGame(sceneContainer, {
       mode,
@@ -624,6 +660,7 @@ function startGame(mode) {
       sensitivity: profile.sensitivity,
       volume: profile.volume,
       touchDevice: isTouchDevice,
+      minimapCanvas: document.querySelector('#minimap-canvas'),
     }, {
       onHud: updateHud,
       onPause: (paused) => pauseMenu.classList.toggle('hidden', !paused),
@@ -631,7 +668,21 @@ function startGame(mode) {
       onEnd: showResult,
       onLockChange: (locked) => lockHint.classList.toggle('hidden', isTouchDevice || locked),
     });
+    if (sequence !== loadingSequence) {
+      activeGame.destroy();
+      activeGame = null;
+      return;
+    }
+    loadingStatus.textContent = 'игра готова';
+    loadingProgress.style.width = '100%';
+    loadingScreen.classList.add('hidden');
+    sceneContainer.classList.remove('hidden');
+    gameUI.classList.remove('hidden');
+    screenName = 'game';
+    activeGame.resize();
+    activeGame.emitHud();
   } catch (error) {
+    if (sequence !== loadingSequence) return;
     console.error('Не удалось запустить веб-арену:', error);
     activeGame?.destroy();
     activeGame = null;
