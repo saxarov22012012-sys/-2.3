@@ -2368,6 +2368,7 @@ export class ArenaGame {
       health: Math.ceil(this.player.health),
       alive: this.player.alive,
       weapon: weapon.shortName,
+      weaponId: this.currentWeapon,
       ammo: this.reloading ? 'ПЕРЕЗАРЯДКА...' : `${this.ammo} / ${this.reserve}`,
       molotovs: this.molotovCount,
       molotovEquipped: this.molotovEquipped,
