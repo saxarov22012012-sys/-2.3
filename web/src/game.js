@@ -393,6 +393,14 @@ export class ArenaGame {
     this.world.add(midRing);
     this.makeGroundLabel('MID', new THREE.Vector3(0, 0.09, 14), '#e8f2ff', 2.4);
 
+    // BIG BUILDINGS: a northern warehouse and a southern barracks with wide
+    // open fronts, window rows and snow-covered roofs, like in CS2.
+    this.addLargeBuilding({ x1: -20, x2: 20, z1: -30.5, z2: -20, height: 6, openSide: 'south' });
+    this.addLargeBuilding({ x1: -16, x2: 16, z1: 20, z2: 30.5, height: 6, openSide: 'north', sideWallRange: [27, 30.5] });
+    for (const [x, z] of [[-16, -28.5], [-8, -28.5], [8, -28.5], [16, -28.5], [-10, 28.5], [10, 28.5]]) {
+      this.addCrate([x, 0.75, z], [1.5, 1.5, 1.5]);
+    }
+
     // Crate cover across mid, both lanes and the plant zones.
     const crates = [
       [-10, 0.8, 10, 1.6], [-8.2, 0.6, 10, 1.2], [10, 0.8, 10, 1.6], [8.2, 1.0, 10, 2.0],
@@ -536,6 +544,56 @@ export class ArenaGame {
     }
     for (const z of archPositions) {
       this.addArch(centerX, z, innerWidth + 0.8, WALL_HEIGHT, 1.2, WALL_COLOR, SNOW_COLOR);
+    }
+  }
+
+  addLargeBuilding({ x1, x2, z1, z2, height = 6, openSide = 'south', sideWallRange = null }) {
+    const width = x2 - x1;
+    const depth = z2 - z1;
+    const centerX = (x1 + x2) / 2;
+    const centerZ = (z1 + z2) / 2;
+    const wallColor = 0x9fb0bf;
+    const windowColor = 0x2c3e50;
+    const frameColor = 0xc5d0d9;
+    const sillColor = 0xd4dde5;
+    // A concrete floor and ceiling beams give the interior a building-like
+    // depth while the snow remains visible around the walls.
+    this.addBox([width - 1, 0.025, depth - 1], [centerX, 0.015, centerZ], 0xd9e2ea, false, false);
+    for (let z = z1 + 3; z < z2 - 1; z += 3) {
+      this.addBox([width - 0.8, 0.16, 0.18], [centerX, height - 0.18, z], 0x718391, false, false);
+    }
+    // Flat roof with a thick layer of snow.
+    this.addBox([width, 0.3, depth], [centerX, height + 0.15, centerZ], 0x8fa0b0, false, false);
+    this.addBox([width + 0.5, 0.2, depth + 0.5], [centerX, height + 0.4, centerZ], SNOW_COLOR, false, false);
+    // Side walls with snow caps and window rows.
+    const [wallFrom, wallTo] = sideWallRange || [z1, z2];
+    for (const x of [x1, x2]) {
+      const length = wallTo - wallFrom;
+      if (length <= 0.1) continue;
+      const wallCenterZ = (wallFrom + wallTo) / 2;
+      this.addBox([0.5, height, length], [x, height / 2, wallCenterZ], wallColor);
+      this.addBox([0.7, 0.18, length], [x, height + 0.09, wallCenterZ], SNOW_COLOR, false, false);
+      for (let z = wallFrom + 1.6; z < wallTo - 1; z += 3.2) {
+        this.addBox([0.72, 1.38, 1.78], [x, 3.2, z], frameColor, false, false);
+        this.addBox([0.78, 1.2, 1.6], [x, 3.2, z], windowColor, false, false);
+        this.addBox([0.9, 0.1, 1.85], [x, 2.52, z], sillColor, false, false);
+      }
+    }
+    // Back facade with windows, rising above the perimeter wall.
+    const backZ = openSide === 'south' ? z1 : z2;
+    this.addBox([width, height, 0.5], [centerX, height / 2, backZ], wallColor);
+    this.addBox([width + 0.2, 0.18, 0.7], [centerX, height + 0.09, backZ], SNOW_COLOR, false, false);
+    for (let x = x1 + 2; x < x2 - 1; x += 4) {
+      this.addBox([1.78, 1.38, 0.72], [x, 3.2, backZ], frameColor, false, false);
+      this.addBox([1.6, 1.2, 0.78], [x, 3.2, backZ], windowColor, false, false);
+      this.addBox([1.85, 0.1, 0.9], [x, 2.52, backZ], sillColor, false, false);
+    }
+    // Wide entrance: a beam over the open side and two pillars.
+    const openZ = openSide === 'south' ? z2 : z1;
+    this.addBox([width, 1.2, 0.5], [centerX, height - 0.6, openZ], wallColor, false, false);
+    this.addBox([width + 0.2, 0.18, 0.7], [centerX, height + 0.09, openZ], SNOW_COLOR, false, false);
+    for (const x of [x1 + 0.25, x2 - 0.25]) {
+      this.addBox([0.5, height, 0.5], [x, height / 2, openZ], wallColor);
     }
   }
 
@@ -982,7 +1040,7 @@ export class ArenaGame {
       deathTimer: 0,
       fallbackMaterials: new Set(),
     };
-    const modelIds = team === 0 ? ['hero', 'knight'] : ['robot', 'zombie'];
+    const modelIds = team === 0 ? ['hero', 'knight'] : ['soldier', 'robot', 'zombie'];
     bot.modelId = modelIds[(bot.id - 1) % modelIds.length];
     const color = team === 0 ? 0x42a9ef : 0xf04f45;
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
@@ -1055,7 +1113,12 @@ export class ArenaGame {
     const layout = BOT_WEAPON_LAYOUTS[bot.weaponId] || BOT_WEAPON_LAYOUTS.pistol;
     const anchor = new THREE.Group();
     anchor.name = 'bot-weapon-anchor';
-    anchor.position.set(...layout.position);
+    // Some GLB packs (including Soldier.glb) keep a 0.01 root scale. Keep
+    // weapons and their offsets in world-sized units instead of inheriting it.
+    const handScale = hand.getWorldScale(new THREE.Vector3());
+    const scaleCompensation = Math.abs(handScale.x) > 0.0001 ? 1 / Math.abs(handScale.x) : 1;
+    anchor.scale.setScalar(scaleCompensation);
+    anchor.position.set(...layout.position).multiplyScalar(scaleCompensation);
     hand.add(anchor);
     bot.weaponHand = hand;
     bot.weaponAnchor = anchor;
@@ -1124,7 +1187,21 @@ export class ArenaGame {
   }
 
   playBotAnimation(bot, name, once = false) {
-    bot.animator?.play(name, once);
+    if (!bot.animator) return;
+    // Models without a death clip fall over procedurally instead of freezing.
+    if (name === 'death' && !bot.animator.actions.has('death')) {
+      bot.animator.play('idle', true);
+      if (bot.model) {
+        bot.model.rotation.z = Math.PI * 0.46;
+        bot.model.position.y = 0.18;
+      }
+      return;
+    }
+    if (bot.model && (name === 'idle' || name === 'walk')) {
+      bot.model.rotation.z = 0;
+      bot.model.position.y = 0;
+    }
+    bot.animator.play(name, once);
   }
 
   resetWeapon() {
