@@ -102,6 +102,8 @@ let currentMode = '';
 let screenName = 'menu';
 let shopMessage = '';
 let caseMessage = '';
+let adminMessage = '';
+let adminMessageType = 'success';
 let notice = '';
 const backgroundMusic = new Audio(backgroundMusicUrl);
 backgroundMusic.loop = true;
@@ -240,6 +242,7 @@ function mainMenuTemplate() {
             <button class="button secondary" data-action="inventory">Инвентарь</button>
             <button class="button secondary" data-action="cases">Кейсы</button>
             <button class="button secondary" data-action="settings">Настройки</button>
+            <button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>
           </div>
         </div>
         <aside class="info-card">
@@ -528,6 +531,80 @@ function showSettings() {
   if (nicknameInput) nicknameInput.value = profile.nickname;
 }
 
+function setAdminMessage(message, type = 'success') {
+  adminMessage = message;
+  adminMessageType = type;
+  const element = menuScreen.querySelector('#admin-message');
+  if (element) {
+    element.textContent = message;
+    element.className = `admin-message ${type}`;
+  }
+}
+
+function showAdmin() {
+  const weaponOptions = WEAPON_ORDER.map((id) => {
+    const weapon = WEAPONS[id];
+    return `<option value="${id}" ${id === profile.selectedWeapon ? 'selected' : ''}>${escapeHtml(weapon.name)}</option>`;
+  }).join('');
+  showMenu(`
+    <div class="menu-shell admin-shell">
+      <div class="topline"></div>
+      <div class="page-header">
+        <div class="eyebrow">Counter Strike 2.33 / АДМИН</div>
+        <h1>АДМИН-ПАНЕЛЬ</h1>
+        <p>Выдача оружия по нику игрока</p>
+      </div>
+      <section class="admin-card" aria-label="Выдача оружия">
+        <div class="admin-card-heading">
+          <span class="admin-badge">LOCAL ADMIN</span>
+          <h2>Выдать оружие</h2>
+          <p>Введите ник сохранённого профиля и выберите оружие.</p>
+        </div>
+        <form id="admin-weapon-form" class="admin-form">
+          <label for="admin-nickname">Никнейм игрока</label>
+          <input id="admin-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
+          <label for="admin-weapon">Оружие</label>
+          <select id="admin-weapon" name="weapon">${weaponOptions}</select>
+          <button class="button primary admin-grant-button" type="submit">Выдать оружие</button>
+        </form>
+        <div id="admin-message" class="admin-message ${adminMessageType} ${adminMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminMessage)}</div>
+        <div class="admin-note">Локальная панель: оружие выдаётся профилю, сохранённому в этом браузере.</div>
+      </section>
+      <div class="admin-profile-summary">Текущий профиль: <strong>${escapeHtml(profile.nickname)}</strong> · в инвентаре: ${profile.ownedWeapons.length} оружия</div>
+      <button class="button secondary back-button" data-action="menu">← Назад</button>
+    </div>`, 'admin');
+}
+
+function grantWeaponFromAdmin() {
+  const form = menuScreen.querySelector('#admin-weapon-form');
+  if (!form) return;
+  const nickname = form.elements.nickname.value.trim().replace(/\s+/g, ' ');
+  const weaponId = form.elements.weapon.value;
+  if (!nickname) {
+    setAdminMessage('Введите никнейм игрока.', 'error');
+    return;
+  }
+  if (!WEAPONS[weaponId]) {
+    setAdminMessage('Выберите существующее оружие.', 'error');
+    return;
+  }
+  const normalizeNickname = (value) => value.trim().toLocaleLowerCase();
+  if (normalizeNickname(nickname) !== normalizeNickname(profile.nickname)) {
+    setAdminMessage(`Профиль «${nickname}» не найден на этом устройстве.`, 'error');
+    return;
+  }
+
+  const weapon = WEAPONS[weaponId];
+  const alreadyOwned = profile.ownedWeapons.includes(weaponId);
+  if (!alreadyOwned) profile.ownedWeapons.push(weaponId);
+  saveProfile();
+  const summary = menuScreen.querySelector('.admin-profile-summary');
+  if (summary) summary.innerHTML = `Текущий профиль: <strong>${escapeHtml(profile.nickname)}</strong> · в инвентаре: ${profile.ownedWeapons.length} оружия`;
+  setAdminMessage(alreadyOwned
+    ? `У никнейма ${profile.nickname} уже есть ${weapon.name}.`
+    : `Оружие ${weapon.name} выдано нику ${profile.nickname}.`, 'success');
+}
+
 function showResult(result) {
   const won = result.won;
   const draw = Boolean(result.draw);
@@ -702,6 +779,7 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
   else if (action === 'settings') { notice = ''; showSettings(); }
+  else if (action === 'admin') showAdmin();
   else if (action === 'menu') showMainMenu();
   else if (action === 'start') startGame(button.dataset.mode);
   else if (action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
@@ -711,7 +789,18 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'replay') startGame(currentMode);
 });
 
+menuScreen.addEventListener('submit', (event) => {
+  if (event.target.id !== 'admin-weapon-form') return;
+  event.preventDefault();
+  grantWeaponFromAdmin();
+});
+
 menuScreen.addEventListener('input', (event) => {
+  if (event.target.id === 'admin-nickname' || event.target.id === 'admin-weapon') {
+    adminMessage = '';
+    menuScreen.querySelector('#admin-message')?.classList.add('hidden');
+    return;
+  }
   const setting = event.target.dataset.setting;
   if (setting === 'sensitivity') {
     profile.sensitivity = Number(event.target.value);
