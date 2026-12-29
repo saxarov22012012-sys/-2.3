@@ -27,6 +27,41 @@ const MOLOTOV = {
   duration: 8,
   damageTick: 0.5,
 };
+const SHOT_SOUNDS = {
+  pistol: {
+    duration: 0.14,
+    startFrequency: 190,
+    endFrequency: 65,
+    wave: 'sawtooth',
+    volume: 0.20,
+    noiseFrequency: 1100,
+    noiseVolume: 0.80,
+    filterType: 'bandpass',
+    filterQ: 0.7,
+  },
+  smg: {
+    duration: 0.075,
+    startFrequency: 260,
+    endFrequency: 110,
+    wave: 'square',
+    volume: 0.12,
+    noiseFrequency: 1800,
+    noiseVolume: 0.65,
+    filterType: 'bandpass',
+    filterQ: 0.9,
+  },
+  rifle: {
+    duration: 0.22,
+    startFrequency: 125,
+    endFrequency: 42,
+    wave: 'sawtooth',
+    volume: 0.24,
+    noiseFrequency: 750,
+    noiseVolume: 1.0,
+    filterType: 'lowpass',
+    filterQ: 0.8,
+  },
+};
 const WEAPON_VIEWS = {
   pistol: { x: 0.32, y: -0.28, z: -0.90, scale: 0.62, yaw: 0.32 },
   smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
@@ -1346,7 +1381,7 @@ export class ArenaGame {
     }
     this.ammo -= 1;
     this.shotCooldown = data.rate;
-    this.playTone('player');
+    this.playTone('player', weaponId);
     this.updateMuzzleFlash(this.weaponGroup.children[0]);
     this.muzzleFlash.visible = true;
     this.flashTimer = 0.055;
@@ -1438,26 +1473,95 @@ export class ArenaGame {
 
   createMolotovMesh() {
     const group = new THREE.Group();
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0x315f45,
-      roughness: 0.25,
-      metalness: 0.15,
+    group.name = 'molotov-model';
+    group.userData.isMolotov = true;
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0x4b8a68,
+      roughness: 0.12,
+      metalness: 0.05,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.68,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.34, 12), glass);
-    group.add(bottle);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.16, 12), glass);
-    neck.position.y = 0.25;
-    group.add(neck);
-    const rag = new THREE.Mesh(
-      new THREE.ConeGeometry(0.06, 0.18, 8),
-      new THREE.MeshStandardMaterial({ color: 0xd8c29a, roughness: 1 }),
+    const liquid = new THREE.MeshStandardMaterial({
+      color: 0xb96b18,
+      emissive: 0x3b1402,
+      emissiveIntensity: 0.25,
+      roughness: 0.35,
+      metalness: 0.05,
+    });
+    const paper = new THREE.MeshStandardMaterial({ color: 0xe4d3a3, roughness: 0.82, side: THREE.DoubleSide });
+    const labelAccent = new THREE.MeshStandardMaterial({ color: 0x8f2f24, roughness: 0.7, side: THREE.DoubleSide });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0xd8c29a, roughness: 1 });
+    const addMesh = (geometry, material, name, position = [0, 0, 0], rotation = [0, 0, 0]) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.position.set(...position);
+      mesh.rotation.set(...rotation);
+      group.add(mesh);
+      return mesh;
+    };
+
+    addMesh(new THREE.CylinderGeometry(0.13, 0.15, 0.36, 20), glass, 'molotov-glass-body', [0, -0.06, 0]);
+    const shoulder = addMesh(
+      new THREE.SphereGeometry(0.13, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      glass,
+      'molotov-glass-shoulder',
+      [0, 0.12, 0],
     );
-    rag.position.set(0.04, 0.39, 0);
-    rag.rotation.z = -0.35;
-    group.add(rag);
+    shoulder.scale.y = 0.75;
+    addMesh(new THREE.CylinderGeometry(0.055, 0.07, 0.18, 16), glass, 'molotov-glass-neck', [0, 0.30, 0]);
+    addMesh(new THREE.TorusGeometry(0.065, 0.012, 8, 20), glass, 'molotov-glass-lip', [0, 0.39, 0], [Math.PI / 2, 0, 0]);
+    addMesh(new THREE.CylinderGeometry(0.105, 0.12, 0.22, 16), liquid, 'molotov-liquid', [0, -0.11, 0]);
+    addMesh(new THREE.CylinderGeometry(0.153, 0.153, 0.12, 20, 1, true), paper, 'molotov-label', [0, -0.06, 0]);
+    addMesh(new THREE.CylinderGeometry(0.155, 0.155, 0.025, 20, 1, true), labelAccent, 'molotov-label-stripe', [0, -0.06, 0]);
+    addMesh(new THREE.TorusGeometry(0.072, 0.018, 8, 16), cloth, 'molotov-rag-wrap-low', [0, 0.34, 0], [Math.PI / 2, 0, 0]);
+    addMesh(new THREE.TorusGeometry(0.072, 0.018, 8, 16), cloth, 'molotov-rag-wrap-high', [0, 0.37, 0], [Math.PI / 2, 0, 0]);
+    addMesh(new THREE.ConeGeometry(0.045, 0.18, 8), cloth, 'molotov-rag-tail', [0.065, 0.46, 0], [0, 0, -0.45]);
+
+    const flameMaterial = new THREE.MeshBasicMaterial({
+      color: 0xff6a00,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const innerFlameMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffe66a,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const flameOuter = addMesh(new THREE.ConeGeometry(0.065, 0.22, 12), flameMaterial, 'molotov-flame-outer', [0, 0.58, 0]);
+    const flameInner = addMesh(new THREE.ConeGeometry(0.035, 0.14, 10), innerFlameMaterial, 'molotov-flame-inner', [0, 0.55, 0]);
+    group.userData.flameOuter = flameOuter;
+    group.userData.flameInner = flameInner;
     return group;
+  }
+
+  updateMolotovFlames(dt) {
+    this.molotovFlameTime = (this.molotovFlameTime || 0) + dt;
+    const animateFlame = (root) => {
+      const outer = root.userData?.flameOuter;
+      if (!outer) return;
+      const phase = this.molotovFlameTime * 18 + root.id * 0.37;
+      const flicker = 1 + Math.sin(phase) * 0.08 + Math.sin(phase * 1.7) * 0.04;
+      outer.scale.set(1 + Math.sin(phase * 1.3) * 0.06, flicker, 1 + Math.cos(phase) * 0.06);
+      outer.rotation.y += dt * 2.5;
+      const inner = root.userData.flameInner;
+      if (inner) {
+        inner.scale.y = 1 + Math.sin(phase * 1.4 + 1) * 0.12;
+        inner.position.x = Math.sin(phase * 0.7) * 0.008;
+      }
+    };
+    for (const child of this.weaponGroup?.children || []) animateFlame(child);
+    for (const projectile of this.projectiles) animateFlame(projectile.mesh);
   }
 
   updateProjectiles(dt) {
@@ -1638,7 +1742,7 @@ export class ArenaGame {
   botFire(bot, target) {
     if (!this.running || this.paused || !this.roundActive || !this.isTargetValid(target)) return;
     bot.weaponRecoil = Math.min(1.5, (bot.weaponRecoil || 0) + 1);
-    this.playTone('bot');
+    this.playTone('bot', bot.weaponId);
     const origin = bot.group.position.clone().add(new THREE.Vector3(0, 1.2, 0));
     const targetPosition = this.getTargetPosition(target).clone();
     targetPosition.y += 1.0;
@@ -2822,8 +2926,9 @@ export class ArenaGame {
     if (this.destroyed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.running && !this.paused) this.update(dt);
-    // Snow keeps falling even while the match is paused.
+    // Snow and molotov flames keep animating even while the match is paused.
     this.updateSnowfall(dt);
+    this.updateMolotovFlames(dt);
     this.updateMinimap(dt);
     if (!this.destroyed) {
       for (const bot of this.bots) this.updateBotWeapon(bot);
@@ -3034,7 +3139,14 @@ export class ArenaGame {
     if (this.masterGain) this.masterGain.gain.value = this.volume;
   }
 
-  playTone(kind) {
+  playTone(kind, weaponId = null) {
+    if (kind === 'player' || kind === 'bot') {
+      const shotWeapon = weaponId || (kind === 'player' ? this.currentWeapon : 'pistol');
+      if (shotWeapon) {
+        this.playShotSound(shotWeapon, kind === 'bot');
+        return;
+      }
+    }
     const context = this.ensureAudio();
     if (!context || !this.masterGain) return;
     const now = context.currentTime;
@@ -3048,10 +3160,6 @@ export class ArenaGame {
       startFrequency = 650;
       endFrequency = 240;
       type = 'square';
-    } else if (kind === 'bot') {
-      duration = 0.065;
-      startFrequency = 110;
-      volume = 0.10;
     } else if (kind === 'molotov') {
       duration = 0.16;
       startFrequency = 280;
@@ -3074,6 +3182,52 @@ export class ArenaGame {
     gain.connect(this.masterGain);
     oscillator.start(now);
     oscillator.stop(now + duration + 0.02);
+  }
+
+  playShotSound(weaponId, isBot = false) {
+    const context = this.ensureAudio();
+    if (!context || !this.masterGain) return;
+    const profile = SHOT_SOUNDS[weaponId] || SHOT_SOUNDS.pistol;
+    const now = context.currentTime;
+    const volume = profile.volume * (isBot ? 0.65 : 1);
+    const oscillator = context.createOscillator();
+    const oscillatorGain = context.createGain();
+    oscillator.type = profile.wave;
+    oscillator.frequency.setValueAtTime(profile.startFrequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(profile.endFrequency, now + profile.duration);
+    oscillatorGain.gain.setValueAtTime(volume, now);
+    oscillatorGain.gain.exponentialRampToValueAtTime(0.001, now + profile.duration);
+    oscillator.connect(oscillatorGain);
+    oscillatorGain.connect(this.masterGain);
+    oscillator.start(now);
+    oscillator.stop(now + profile.duration + 0.02);
+
+    const noiseDuration = Math.max(0.04, profile.duration * 0.85);
+    const sampleRate = context.sampleRate || 44100;
+    const frameCount = Math.max(1, Math.floor(sampleRate * noiseDuration));
+    const buffer = context.createBuffer(1, frameCount, sampleRate);
+    const samples = buffer.getChannelData(0);
+    let seed = weaponId === 'rifle' ? 0x51f15e : weaponId === 'smg' ? 0x2c1b3d : 0x71a4c3;
+    for (let index = 0; index < samples.length; index += 1) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const random = (seed / 4294967296) * 2 - 1;
+      const decay = 1 - index / samples.length;
+      samples[index] = random * decay * decay;
+    }
+    const noise = context.createBufferSource();
+    noise.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    filter.type = profile.filterType;
+    filter.frequency.setValueAtTime(profile.noiseFrequency, now);
+    filter.Q.setValueAtTime(profile.filterQ, now);
+    const noiseGain = context.createGain();
+    noiseGain.gain.setValueAtTime(volume * profile.noiseVolume, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + noiseDuration);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + noiseDuration + 0.02);
   }
 
   destroy() {
