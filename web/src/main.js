@@ -197,6 +197,11 @@ function showMenu(content, name) {
   menuScreen.scrollTop = 0;
 }
 
+function escapeHtml(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(value).replace(/[&<>"']/g, (character) => entities[character]);
+}
+
 function mainMenuTemplate() {
   const selected = WEAPONS[profile.selectedWeapon];
   return `
@@ -224,6 +229,14 @@ function mainMenuTemplate() {
           </div>
         </div>
         <aside class="info-card">
+          <div class="menu-profile" role="group" aria-label="Профиль игрока">
+            <div class="menu-profile-heading">ПРОФИЛЬ</div>
+            <div class="menu-profile-nickname">${escapeHtml(profile.nickname)}</div>
+            <div class="menu-profile-stats">
+              <span>УРОВЕНЬ <strong>${profile.level}</strong></span>
+              <span>БАЛАНС <strong>${profile.credits}</strong> кр.</span>
+            </div>
+          </div>
           <h2>ЧТО ВНУТРИ</h2>
           <ul class="info-list">
             <li>Закладка бомбы — заложи и защити.</li>
