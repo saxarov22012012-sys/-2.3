@@ -194,6 +194,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .setting output { color: var(--cyan); text-align: right; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .setting input[type="text"] { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #0b1828; color: white; }
+.team-name-hint { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-align: right; }
+.team-name-blue { color: #8bd8ff; }
+.team-name-red { color: #ff9a91; }
+.result-team-names { display: flex; justify-content: center; gap: 28px; margin: -8px 0 20px; font-size: 13px; font-weight: 700; }
 .check-setting { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .check-setting input { width: 20px; height: 20px; accent-color: var(--cyan); }
 .controls-note { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 22px 0 0; }
@@ -351,7 +355,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   backdrop-filter: blur(5px);
 }
 .hud-team-side { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.hud-team-side span { font-size: 10px; font-weight: 750; letter-spacing: 0.08em; white-space: nowrap; }
+.hud-team-side span { max-width: 120px; overflow: hidden; font-size: 10px; font-weight: 750; letter-spacing: 0.08em; text-overflow: ellipsis; white-space: nowrap; }
 .hud-team-side strong { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
 .hud-team-blue { color: #8bd8ff; }
 .hud-team-red { justify-content: flex-end; color: #ff9a91; }

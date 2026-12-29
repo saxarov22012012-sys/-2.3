@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ARMS_SEQUENCE, MODES, WEAPONS, getWeaponSkin } from './data.js';
+import {
+  ARMS_SEQUENCE,
+  MODES,
+  WEAPONS,
+  getTeamName,
+  getWeaponSkin,
+  normalizeTeamNames,
+} from './data.js';
 import { CharacterAnimator, CharacterModelLibrary } from './characterModels.js';
 import { WeaponModelLibrary } from './weaponModels.js';
 
@@ -40,6 +47,11 @@ const MAP_HALF = 32;
 const MAP_SCALE = 1.25;
 const MAP_WORLD_HALF = MAP_HALF * MAP_SCALE;
 const mapPosition = (x, y, z) => new THREE.Vector3(x * MAP_SCALE, y, z * MAP_SCALE);
+// Landmarks used only when a bot has no living enemy to chase. The A* grid
+// still checks every segment, so these points never let bots walk through walls.
+const BOT_PATROL_LAYOUT = [
+  [0, 18], [-22, 16], [-22, -10], [0, -14], [22, -10], [22, 16],
+];
 const WALL_HEIGHT = 4.2;
 const WALL_COLOR = 0xa9b6c2;
 const SNOW_COLOR = 0xf2f7fc;
@@ -69,6 +81,7 @@ export class ArenaGame {
     this.selectedWeapon = WEAPONS[options.weapon] ? options.weapon : 'pistol';
     this.ownedWeapons = Array.isArray(options.ownedWeapons) ? [...options.ownedWeapons] : ['pistol'];
     this.selectedSkins = options.selectedSkins && typeof options.selectedSkins === 'object' ? options.selectedSkins : {};
+    this.teamNames = normalizeTeamNames(options.teamNames);
     this.sensitivity = Number(options.sensitivity) || 1;
     this.volume = THREE.MathUtils.clamp(Number(options.volume) || 0, 0, 1);
 
@@ -1082,6 +1095,9 @@ export class ArenaGame {
       sightTimer: 0,
       hasSight: false,
       sightTarget: null,
+      patrolGoal: null,
+      patrolIndex: botId % BOT_PATROL_LAYOUT.length,
+      patrolTimer: 0,
       modelId: 'hero',
       model: null,
       animator: null,
@@ -1628,10 +1644,12 @@ export class ArenaGame {
     const hit = this.firstValidHit(hits, bot);
     if (!hit) return;
     const hitBot = hit.object.userData.bot;
+    const weapon = WEAPONS[bot.weaponId] || WEAPONS.pistol;
+    const damage = Math.max(5, Math.round(weapon.damage * rand(0.38, 0.52)));
     if (target === 'player' && hit.object.userData.player) {
-      this.damagePlayer(rand(7, 13), bot);
+      this.damagePlayer(damage, bot);
     } else if (target !== 'player' && hitBot === target) {
-      this.damageBot(target, rand(7, 13), bot);
+      this.damageBot(target, damage, bot);
     }
   }
 
@@ -2037,45 +2055,48 @@ export class ArenaGame {
       bot.pathTimer -= dt;
       bot.strafeTimer -= dt;
       bot.sightTimer -= dt;
+      bot.patrolTimer -= dt;
       bot.avoidanceTimer = Math.max(0, bot.avoidanceTimer - dt);
       if (bot.think <= 0 || !this.isTargetValid(bot.target)) {
         bot.target = this.getTargetForBot(bot);
         bot.think = rand(0.25, 0.5);
       }
       const target = bot.target;
-      if (!this.isTargetValid(target)) {
-        bot.path = null;
-        bot.pathGoal = null;
-        bot.pathTimer = 0;
-        this.playBotAnimation(bot, 'idle');
-        continue;
+      const hasTarget = this.isTargetValid(target);
+      if (!hasTarget) {
+        bot.target = null;
+        bot.think = 0;
       }
-      const targetPosition = this.getTargetPosition(target);
+      // With no living enemy, patrol between map landmarks instead of standing
+      // still. The usual navigation code below handles walls and corners.
+      const targetPosition = hasTarget
+        ? this.getTargetPosition(target).clone()
+        : this.getBotPatrolGoal(bot);
       let movePosition = targetPosition;
       let siteDistance = 9999;
       // Enemy bots always hold the bomb objective in this mode. Before the
       // plant they defend/approach the site; afterwards attackers defend the
       // bomb while defenders try to defuse it.
-      const enemyObjective = this.mode === 'bomb' && bot.team === 1;
+      const enemyObjective = hasTarget && this.mode === 'bomb' && bot.team === 1;
       if (enemyObjective) {
         movePosition = this.bombSite;
         siteDistance = distance2D(bot.group.position, this.bombSite);
       }
-      const targetDistance = distance2D(bot.group.position, targetPosition);
+      const targetDistance = hasTarget ? distance2D(bot.group.position, targetPosition) : 0;
       const moveDistance = distance2D(bot.group.position, movePosition);
       const shouldDefuse = this.mode === 'bomb' && this.playerIsAttacker && this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
       const shouldPlant = this.mode === 'bomb' && !this.playerIsAttacker && !this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
       const shouldUseObjective = shouldDefuse || shouldPlant;
       if (bot.sightTarget !== target || bot.sightTimer <= 0) {
-        bot.hasSight = targetDistance < 28 && this.hasLineOfSight(bot, target);
+        bot.hasSight = hasTarget && targetDistance < 28 && this.hasLineOfSight(bot, target);
         bot.sightTarget = target;
         bot.sightTimer = rand(0.12, 0.2);
       }
-      const hasSight = bot.hasSight && targetDistance < 28;
+      const hasSight = hasTarget && bot.hasSight && targetDistance < 28;
       let direction = null;
       const speed = 3.6;
 
-      if (!shouldUseObjective && !enemyObjective && hasSight && targetDistance < 18) {
+      if (!shouldUseObjective && !enemyObjective && hasTarget && hasSight && targetDistance < 18) {
         // Strafe in combat and keep a useful firing distance instead of
         // standing still or running directly into the target.
         if (bot.strafeTimer <= 0) {
@@ -2108,7 +2129,7 @@ export class ArenaGame {
           }
           bot.pathIndex += 1;
         }
-        const stopDistance = enemyObjective ? 1.4 : hasSight ? 6 : 0.8;
+        const stopDistance = !hasTarget ? 0.8 : enemyObjective ? 1.4 : hasSight ? 6 : 0.8;
         let pathTarget = null;
         if (bot.path?.length) {
           pathTarget = bot.path[bot.pathIndex] || null;
@@ -2172,15 +2193,29 @@ export class ArenaGame {
       }
 
       this.playBotAnimation(bot, moving ? 'walk' : 'idle');
-      const look = targetPosition.clone().sub(bot.group.position);
+      const look = (hasTarget ? targetPosition : movePosition).clone().sub(bot.group.position);
       look.y = 0;
       if (look.lengthSq() > 0.01) bot.group.rotation.y = Math.atan2(-look.x, -look.z);
-      if (targetDistance < 24 && bot.cooldown <= 0 && !shouldUseObjective && hasSight) {
+      if (hasTarget && targetDistance < 24 && bot.cooldown <= 0 && !shouldUseObjective && hasSight) {
         this.botFire(bot, target);
-        bot.cooldown = rand(0.65, 1.1);
+        const weapon = WEAPONS[bot.weaponId] || WEAPONS.pistol;
+        // Pistols keep a deliberate pace; automatic weapons use shorter bursts.
+        bot.cooldown = Math.max(0.32, weapon.rate * 2.5) * rand(1.1, 1.8);
       }
       if (!this.running || !this.roundActive) return;
     }
+  }
+
+  getBotPatrolGoal(bot) {
+    const reached = bot.patrolGoal && distance2D(bot.group.position, bot.patrolGoal) < 0.9;
+    if (!bot.patrolGoal || reached || bot.patrolTimer <= 0) {
+      if (bot.patrolGoal) bot.patrolIndex = (bot.patrolIndex + 1) % BOT_PATROL_LAYOUT.length;
+      const [x, z] = BOT_PATROL_LAYOUT[bot.patrolIndex];
+      bot.patrolGoal = mapPosition(x, 0, z);
+      bot.patrolTimer = rand(10, 16);
+      this.resetBotNavigation(bot);
+    }
+    return bot.patrolGoal;
   }
 
   isTargetValid(target) {
@@ -2203,8 +2238,12 @@ export class ArenaGame {
     let bestDistance = Infinity;
     for (const candidate of candidates) {
       const distance = bot.group.position.distanceToSquared(this.getTargetPosition(candidate));
-      if (distance < bestDistance) {
-        bestDistance = distance;
+      // The human player is a valid priority target, not someone hidden behind
+      // the nearest allied bot. This keeps idle-player matches active while
+      // bots still fight every other opposing bot when it is closer.
+      const priorityDistance = candidate === 'player' ? distance * 0.55 : distance;
+      if (priorityDistance < bestDistance) {
+        bestDistance = priorityDistance;
         nearest = candidate;
       }
     }
@@ -2324,6 +2363,8 @@ export class ArenaGame {
   respawnBot(bot) {
     if (!this.running || !bot.dead) return;
     this.resetBotNavigation(bot);
+    bot.patrolGoal = null;
+    bot.patrolTimer = 0;
     bot.dead = false;
     bot.health = 100;
     bot.deathTimer = 0;
@@ -2413,6 +2454,8 @@ export class ArenaGame {
 
     for (const bot of this.bots) {
       this.resetBotNavigation(bot);
+      bot.patrolGoal = null;
+      bot.patrolTimer = 0;
       bot.dead = false;
       bot.health = 100;
       bot.deathTimer = 0;
@@ -2807,6 +2850,7 @@ export class ArenaGame {
     }))];
     return {
       mode: MODES[this.mode].name,
+      teamNames: { ...this.teamNames },
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
       roundNumber: this.roundNumber,
@@ -2848,7 +2892,7 @@ export class ArenaGame {
     } else if (this.mode === 'tdm' || this.mode === 'duel') {
       objective = this.mode === 'duel'
         ? `Один на один с одним ботом. Первый до ${MODES.duel.scoreToWin} убийств побеждает.`
-        : 'Синие — своя команда. Красные — противники. До 20 очков.';
+        : `${getTeamName(0, this.teamNames)} — своя команда. ${getTeamName(1, this.teamNames)} — противники. До 20 очков.`;
       score = `${this.scorePlayer} : ${this.scoreEnemy} · ${formatTime(this.timeLeft)}`;
     } else {
       objective = 'Каждое убийство даёт следующее оружие.';
@@ -2863,6 +2907,7 @@ export class ArenaGame {
     const weapon = WEAPONS[this.currentWeapon];
     return {
       mode: `${this.mapName} · ${MODES[this.mode].name}`,
+      teamNames: { ...this.teamNames },
       objective,
       score,
       health: Math.ceil(this.player.health),
@@ -2930,6 +2975,7 @@ export class ArenaGame {
       won,
       draw,
       mode: this.mode,
+      teamNames: { ...this.teamNames },
       kills: this.kills,
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
