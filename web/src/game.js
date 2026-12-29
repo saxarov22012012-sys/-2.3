@@ -82,6 +82,8 @@ export class ArenaGame {
     this.ownedWeapons = Array.isArray(options.ownedWeapons) ? [...options.ownedWeapons] : ['pistol'];
     this.selectedSkins = options.selectedSkins && typeof options.selectedSkins === 'object' ? options.selectedSkins : {};
     this.teamNames = normalizeTeamNames(options.teamNames);
+    this.playerTeam = options.playerTeam === 1 ? 1 : 0;
+    this.enemyTeam = this.playerTeam === 0 ? 1 : 0;
     this.sensitivity = Number(options.sensitivity) || 1;
     this.volume = THREE.MathUtils.clamp(Number(options.volume) || 0, 0, 1);
 
@@ -122,10 +124,12 @@ export class ArenaGame {
     this.keys = Object.create(null);
 
     this.playableHalf = MAP_WORLD_HALF - 0.6;
-    this.playerSpawn = mapPosition(0, 0, 26);
+    this.playerSpawn = this.playerTeam === 0 ? mapPosition(0, 0, 26) : mapPosition(0, 0, -26);
+    this.playerSpawnYaw = this.playerTeam === 0 ? 0 : Math.PI;
     this.player = {
       position: this.playerSpawn.clone(),
-      yaw: 0,
+      team: this.playerTeam,
+      yaw: this.playerSpawnYaw,
       pitch: 0,
       health: 100,
       alive: true,
@@ -134,9 +138,10 @@ export class ArenaGame {
     };
     this.playerRespawnTimer = 0;
     this.mapName = 'Dust 2';
+    const bombSiteZ = this.playerTeam === 0 ? -18 : 18;
     this.bombSiteLayout = [
-      { id: 'A', position: new THREE.Vector3(-18, 0, -18) },
-      { id: 'B', position: new THREE.Vector3(18, 0, -18) },
+      { id: 'A', position: new THREE.Vector3(-18, 0, bombSiteZ) },
+      { id: 'B', position: new THREE.Vector3(18, 0, bombSiteZ) },
     ];
     this.bombSites = this.bombSiteLayout.map((site) => ({
       id: site.id,
@@ -473,8 +478,8 @@ export class ArenaGame {
     this.makeTextSprite('MID', new THREE.Vector3(0, 3.2, 14), '#eaf4ff', 3.0);
     this.makeTextSprite('TUNNELS B', new THREE.Vector3(22, 2.8, 18), '#eaf4ff', 4.6);
     this.addBox([5, 0.03, 4], [0, 0.02, 26], 0x315f73, false, false);
-    this.makeTextSprite('СВОЙ СПАВН', new THREE.Vector3(0, 1.8, 29), '#65c9f2', 4.2);
-    this.makeTextSprite('ПРОТИВНИК', new THREE.Vector3(0, 1.8, -29), '#f28c7a', 4.2);
+    this.makeTextSprite(this.playerTeam === 0 ? 'СВОЙ СПАВН' : 'ПРОТИВНИК', new THREE.Vector3(0, 1.8, 29), '#65c9f2', 4.2);
+    this.makeTextSprite(this.playerTeam === 0 ? 'ПРОТИВНИК' : 'СВОЙ СПАВН', new THREE.Vector3(0, 1.8, -29), '#f28c7a', 4.2);
 
     // Snow drifts piled against walls and in open corners.
     const driftMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f9fd, roughness: 1 });
@@ -1049,16 +1054,20 @@ export class ArenaGame {
 
   spawnBots() {
     if (this.mode === 'duel') {
-      this.spawnBot(1, mapPosition(0, 0, -26));
+      const position = this.enemyTeam === 0 ? mapPosition(0, 0, 26) : mapPosition(0, 0, -26);
+      this.spawnBot(this.enemyTeam, position);
       return;
     }
     if (this.mode !== 'arms') {
-      this.spawnBot(0, mapPosition(-6, 0, 27));
-      this.spawnBot(0, mapPosition(6, 0, 27));
+      const allySpawns = this.playerTeam === 0
+        ? [mapPosition(-6, 0, 27), mapPosition(6, 0, 27)]
+        : [mapPosition(-6, 0, -27), mapPosition(6, 0, -27)];
+      for (const position of allySpawns) this.spawnBot(this.playerTeam, position);
     }
-    this.spawnBot(1, mapPosition(-12, 0, -26));
-    this.spawnBot(1, mapPosition(0, 0, -27));
-    this.spawnBot(1, mapPosition(12, 0, -26));
+    const enemySpawns = this.enemyTeam === 0
+      ? [mapPosition(-12, 0, 27), mapPosition(0, 0, 27), mapPosition(12, 0, 27)]
+      : [mapPosition(-12, 0, -26), mapPosition(0, 0, -27), mapPosition(12, 0, -26)];
+    for (const position of enemySpawns) this.spawnBot(this.enemyTeam, position);
   }
 
   spawnBot(team, position) {
@@ -1358,7 +1367,7 @@ export class ArenaGame {
     this.applyPlayerRecoil(weaponId);
     if (hit) {
       const bot = hit.object.userData.bot;
-      if (bot && !bot.dead && bot.team !== 0) {
+      if (bot && !bot.dead && bot.team === this.enemyTeam) {
         this.playTone('hit');
         this.damageBot(bot, data.damage, 'player');
       }
@@ -1585,7 +1594,7 @@ export class ArenaGame {
     );
     for (const bot of this.bots) {
       if (!this.running || !this.roundActive) return;
-      if (bot.dead || bot.team === 0 || !inFire(bot.group.position)) continue;
+      if (bot.dead || bot.team !== this.enemyTeam || !inFire(bot.group.position)) continue;
       this.damageBot(bot, 7, 'player');
     }
     if (this.running && this.roundActive && this.player.alive && inFire(this.player.position)) {
@@ -1998,7 +2007,7 @@ export class ArenaGame {
   }
 
   hasLineOfSight(bot, target) {
-    if (!this.isTargetValid(target)) return false;
+    if (!this.isTargetValid(target, bot)) return false;
     const origin = bot.group.position.clone().add(new THREE.Vector3(0, 1.2, 0));
     const targetPosition = this.getTargetPosition(target).clone();
     targetPosition.y += 1;
@@ -2057,12 +2066,12 @@ export class ArenaGame {
       bot.sightTimer -= dt;
       bot.patrolTimer -= dt;
       bot.avoidanceTimer = Math.max(0, bot.avoidanceTimer - dt);
-      if (bot.think <= 0 || !this.isTargetValid(bot.target)) {
+      if (bot.think <= 0 || !this.isTargetValid(bot.target, bot)) {
         bot.target = this.getTargetForBot(bot);
         bot.think = rand(0.25, 0.5);
       }
       const target = bot.target;
-      const hasTarget = this.isTargetValid(target);
+      const hasTarget = this.isTargetValid(target, bot);
       if (!hasTarget) {
         bot.target = null;
         bot.think = 0;
@@ -2077,15 +2086,15 @@ export class ArenaGame {
       // Enemy bots always hold the bomb objective in this mode. Before the
       // plant they defend/approach the site; afterwards attackers defend the
       // bomb while defenders try to defuse it.
-      const enemyObjective = hasTarget && this.mode === 'bomb' && bot.team === 1;
+      const enemyObjective = hasTarget && this.mode === 'bomb' && bot.team === this.enemyTeam;
       if (enemyObjective) {
         movePosition = this.bombSite;
         siteDistance = distance2D(bot.group.position, this.bombSite);
       }
       const targetDistance = hasTarget ? distance2D(bot.group.position, targetPosition) : 0;
       const moveDistance = distance2D(bot.group.position, movePosition);
-      const shouldDefuse = this.mode === 'bomb' && this.playerIsAttacker && this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
-      const shouldPlant = this.mode === 'bomb' && !this.playerIsAttacker && !this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
+      const shouldDefuse = this.mode === 'bomb' && this.playerIsAttacker && this.bombPlanted && bot.team === this.enemyTeam && siteDistance < 2.4;
+      const shouldPlant = this.mode === 'bomb' && !this.playerIsAttacker && !this.bombPlanted && bot.team === this.enemyTeam && siteDistance < 2.4;
       const shouldUseObjective = shouldDefuse || shouldPlant;
       if (bot.sightTarget !== target || bot.sightTimer <= 0) {
         bot.hasSight = hasTarget && targetDistance < 28 && this.hasLineOfSight(bot, target);
@@ -2218,9 +2227,14 @@ export class ArenaGame {
     return bot.patrolGoal;
   }
 
-  isTargetValid(target) {
-    if (target === 'player') return this.player.alive;
-    return Boolean(target && !target.dead && this.bots.includes(target));
+  isTargetValid(target, shooter = null) {
+    if (target === 'player') {
+      return this.player.alive && (!shooter || shooter.team === this.enemyTeam);
+    }
+    return Boolean(
+      target && !target.dead && this.bots.includes(target)
+      && (!shooter || target.team !== shooter.team),
+    );
   }
 
   getTargetPosition(target) {
@@ -2229,7 +2243,7 @@ export class ArenaGame {
 
   getTargetForBot(bot) {
     const candidates = [];
-    if (this.player.alive && bot.team !== 0) candidates.push('player');
+    if (this.player.alive && bot.team === this.enemyTeam) candidates.push('player');
     for (const other of this.bots) {
       if (other !== bot && !other.dead && other.team !== bot.team) candidates.push(other);
     }
@@ -2252,6 +2266,7 @@ export class ArenaGame {
 
   damageBot(bot, amount, attacker) {
     if (bot.dead || !this.running || !this.roundActive) return;
+    if (attacker && typeof attacker === 'object' && attacker.team === bot.team) return;
     bot.health -= amount;
     if (bot.health <= 0) {
       bot.health = 0;
@@ -2266,13 +2281,13 @@ export class ArenaGame {
 
   onBotKilled(bot, attacker) {
     if (!this.running) return;
-    const killerTeam = attacker === 'player' ? 0 : attacker?.team ?? -1;
+    const killerTeam = attacker === 'player' ? this.playerTeam : attacker?.team ?? -1;
     bot.deaths += 1;
     if (attacker === 'player') this.kills += 1;
     else if (attacker && typeof attacker === 'object') attacker.kills += 1;
     if (this.mode === 'tdm' || this.mode === 'duel') {
-      if (killerTeam === 0) this.scorePlayer += 1;
-      if (killerTeam === 1) this.scoreEnemy += 1;
+      if (killerTeam === this.playerTeam) this.scorePlayer += 1;
+      if (killerTeam === this.enemyTeam) this.scoreEnemy += 1;
     }
     if (this.mode === 'bomb') {
       this.checkBombElimination();
@@ -2297,6 +2312,7 @@ export class ArenaGame {
 
   damagePlayer(amount, attacker) {
     if (!this.player.alive || !this.running || !this.roundActive) return;
+    if (attacker && typeof attacker === 'object' && attacker.team === this.playerTeam) return;
     this.player.health = Math.max(0, this.player.health - amount);
     if (this.player.health <= 0) this.onPlayerKilled(attacker);
     this.emitHud();
@@ -2333,7 +2349,7 @@ export class ArenaGame {
     this.player.alive = true;
     this.player.health = 100;
     this.player.position.copy(this.playerSpawn);
-    this.player.yaw = 0;
+    this.player.yaw = this.playerSpawnYaw;
     this.player.pitch = 0;
     this.player.verticalVelocity = 0;
     this.player.onGround = true;
@@ -2439,7 +2455,7 @@ export class ArenaGame {
     this.player.alive = true;
     this.player.health = 100;
     this.player.position.copy(this.playerSpawn);
-    this.player.yaw = 0;
+    this.player.yaw = this.playerSpawnYaw;
     this.player.pitch = 0;
     this.player.verticalVelocity = 0;
     this.player.onGround = true;
@@ -2478,7 +2494,7 @@ export class ArenaGame {
 
   checkBombElimination() {
     if (this.mode !== 'bomb' || !this.roundActive) return;
-    const enemiesAlive = this.bots.some((bot) => bot.team !== 0 && !bot.dead);
+    const enemiesAlive = this.bots.some((bot) => bot.team === this.enemyTeam && !bot.dead);
     if (!enemiesAlive) this.finishBombRound(true);
   }
 
@@ -2598,7 +2614,7 @@ export class ArenaGame {
       if (!this.playerIsAttacker) {
         this.enemyPlantTimer = Math.max(0, this.enemyPlantTimer - dt);
         const planter = this.bots.some((bot) => (
-          bot.team === 1 && !bot.dead && distance2D(bot.group.position, this.bombSite) < 2.4
+          bot.team === this.enemyTeam && !bot.dead && distance2D(bot.group.position, this.bombSite) < 2.4
         ));
         if (this.enemyPlantTimer === 0 && planter) {
           this.plantBomb();
@@ -2628,7 +2644,7 @@ export class ArenaGame {
       }
     }
     const defusing = this.playerIsAttacker && this.bots.some((bot) => (
-      !bot.dead && bot.team === 1 && distance2D(bot.group.position, this.bombSite) < 2.4
+      !bot.dead && bot.team === this.enemyTeam && distance2D(bot.group.position, this.bombSite) < 2.4
     ));
     if (defusing) {
       this.defuseProgress += dt;
@@ -2786,7 +2802,7 @@ export class ArenaGame {
       context.lineTo(0, 5);
       context.lineTo(-7, 8);
       context.closePath();
-      context.fillStyle = '#8be7ff';
+      context.fillStyle = this.playerTeam === 0 ? '#8be7ff' : '#ff9a91';
       context.fill();
       context.strokeStyle = '#ffffff';
       context.lineWidth = 1.5;
@@ -2830,10 +2846,17 @@ export class ArenaGame {
     this.emitHud();
   }
 
+  getColorScores() {
+    return {
+      blue: this.playerTeam === 0 ? this.scorePlayer : this.scoreEnemy,
+      red: this.playerTeam === 0 ? this.scoreEnemy : this.scorePlayer,
+    };
+  }
+
   getScoreboardData() {
     const rows = [{
       name: 'Вы',
-      team: 0,
+      team: this.playerTeam,
       kills: this.kills,
       deaths: this.deaths,
       health: Math.ceil(this.player.health),
@@ -2851,8 +2874,10 @@ export class ArenaGame {
     return {
       mode: MODES[this.mode].name,
       teamNames: { ...this.teamNames },
+      playerTeam: this.playerTeam,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      ...this.getColorScores(),
       roundNumber: this.roundNumber,
       totalRounds: this.totalRounds,
       timeLeft: formatTime(this.timeLeft),
@@ -2864,11 +2889,12 @@ export class ArenaGame {
     let objective = '';
     let score = '';
     if (this.mode === 'bomb') {
-      const roundLabel = `Раунд ${this.roundNumber}/${this.totalRounds} · ${this.scorePlayer}:${this.scoreEnemy}`;
+      const colorScores = this.getColorScores();
+      const roundLabel = `Раунд ${this.roundNumber}/${this.totalRounds} · синие ${colorScores.blue}:${colorScores.red} красные`;
       const roleLabel = this.playerIsAttacker ? 'Атака' : 'Защита';
       if (!this.roundActive) {
         objective = `Раунд ${this.roundNumber} завершён. Следующий раунд через ${Math.max(0, Math.ceil(this.roundTransitionTimer))} с.`;
-        score = `${this.scorePlayer}:${this.scoreEnemy}`;
+        score = `Синие ${colorScores.blue}:${colorScores.red} Красные`;
       } else if (this.bombPlanted) {
         if (!this.playerIsAttacker && this.playerDefusing) {
           const progress = Math.min(100, Math.floor(this.playerDefuseProgress / MODES.bomb.defuseTime * 100));
@@ -2892,8 +2918,9 @@ export class ArenaGame {
     } else if (this.mode === 'tdm' || this.mode === 'duel') {
       objective = this.mode === 'duel'
         ? `Один на один с одним ботом. Первый до ${MODES.duel.scoreToWin} убийств побеждает.`
-        : `${getTeamName(0, this.teamNames)} — своя команда. ${getTeamName(1, this.teamNames)} — противники. До 20 очков.`;
-      score = `${this.scorePlayer} : ${this.scoreEnemy} · ${formatTime(this.timeLeft)}`;
+        : `${getTeamName(this.playerTeam, this.teamNames)} — своя команда. ${getTeamName(this.enemyTeam, this.teamNames)} — противники. До 20 очков.`;
+      const colorScores = this.getColorScores();
+      score = `Синие ${colorScores.blue} : ${colorScores.red} Красные · ${formatTime(this.timeLeft)}`;
     } else {
       objective = 'Каждое убийство даёт следующее оружие.';
       score = `ЭТАП ${this.armsStage + 1} / ${ARMS_SEQUENCE.length}`;
@@ -2908,6 +2935,7 @@ export class ArenaGame {
     return {
       mode: `${this.mapName} · ${MODES[this.mode].name}`,
       teamNames: { ...this.teamNames },
+      playerTeam: this.playerTeam,
       objective,
       score,
       health: Math.ceil(this.player.health),
@@ -2921,6 +2949,7 @@ export class ArenaGame {
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      ...this.getColorScores(),
       matchTime: formatClock(matchTime),
       matchCaption,
       roundNumber: this.roundNumber,
@@ -2976,10 +3005,12 @@ export class ArenaGame {
       draw,
       mode: this.mode,
       teamNames: { ...this.teamNames },
+      playerTeam: this.playerTeam,
       kills: this.kills,
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      ...this.getColorScores(),
       roundNumber: this.roundNumber,
       totalRounds: this.totalRounds,
     });
