@@ -89,6 +89,10 @@ export class ArenaGame {
     this.container.appendChild(this.renderer.domElement);
 
     this.mapScale = MAP_SCALE;
+    this.minimapCanvas = options.minimapCanvas || null;
+    this.minimapContext = this.minimapCanvas?.getContext('2d') || null;
+    this.minimapTimer = 0;
+    this.lastPauseToggleAt = -Infinity;
     this.world = new THREE.Group();
     this.scene.add(this.world);
     this.mapWorld = new THREE.Group();
@@ -213,11 +217,15 @@ export class ArenaGame {
     const canvas = this.renderer.domElement;
     this.listen(window, 'resize', () => this.resize());
     this.listen(window, 'keydown', (event) => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE', 'Tab'].includes(event.code)) {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'KeyE', 'Tab', 'Escape'].includes(event.code)) {
         event.preventDefault();
       }
       if (event.code === 'Escape') {
-        if (!event.repeat && this.running && !this.destroyed) this.requestExit();
+        // Some browsers unlock the pointer before delivering Escape. The
+        // pointerlockchange handler and this key handler share a debounce so
+        // one Esc press cannot pause and immediately resume the match.
+        if (!event.repeat && this.running && !this.destroyed
+          && performance.now() - this.lastPauseToggleAt > 250) this.togglePause();
         return;
       }
       if (event.code === 'KeyP') {
@@ -301,8 +309,9 @@ export class ArenaGame {
         this.dragging = false;
         this.ignoreMouseUntil = performance.now() + 180;
       } else if (wasLocked && this.running && !this.paused && !this.destroyed) {
-        // Some browsers consume Esc when leaving pointer lock. Treat that as an exit request too.
-        this.requestExit();
+        // Esc can be consumed by the browser while it releases pointer lock.
+        // Treat that as a pause with the player table, not as a menu exit.
+        this.togglePause();
       }
       this.callbacks.onLockChange?.(this.pointerLocked);
     });
@@ -2647,12 +2656,116 @@ export class ArenaGame {
     }
   }
 
+  updateMinimap(dt) {
+    if (this.destroyed || !this.minimapContext) return;
+    this.minimapTimer -= dt;
+    if (this.minimapTimer > 0) return;
+    this.minimapTimer = 0.08;
+
+    const canvas = this.minimapCanvas;
+    const context = this.minimapContext;
+    const width = canvas.width;
+    const height = canvas.height;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const radius = Math.min(width, height) / 2 - 3;
+    const scale = (Math.min(width, height) - 24) / (MAP_WORLD_HALF * 2);
+    const point = (x, z) => ({ x: centerX + x * scale, y: centerY + z * scale });
+
+    context.clearRect(0, 0, width, height);
+    context.save();
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.clip();
+    context.fillStyle = '#0b1a28';
+    context.fillRect(0, 0, width, height);
+
+    context.strokeStyle = 'rgba(116, 163, 201, 0.13)';
+    context.lineWidth = 1;
+    for (let value = -MAP_WORLD_HALF; value <= MAP_WORLD_HALF; value += 10) {
+      const vertical = point(value, 0);
+      context.beginPath();
+      context.moveTo(vertical.x, 0);
+      context.lineTo(vertical.x, height);
+      context.stroke();
+      const horizontal = point(0, value);
+      context.beginPath();
+      context.moveTo(0, horizontal.y);
+      context.lineTo(width, horizontal.y);
+      context.stroke();
+    }
+
+    const topLeft = point(-MAP_WORLD_HALF, -MAP_WORLD_HALF);
+    const bottomRight = point(MAP_WORLD_HALF, MAP_WORLD_HALF);
+    context.strokeStyle = 'rgba(151, 205, 235, 0.38)';
+    context.strokeRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
+
+    for (const obstacle of this.obstacles) {
+      const start = point(obstacle.minX, obstacle.minZ);
+      const end = point(obstacle.maxX, obstacle.maxZ);
+      context.fillStyle = obstacle.height >= 3 ? 'rgba(164, 187, 204, 0.78)' : 'rgba(190, 157, 111, 0.72)';
+      context.fillRect(start.x, start.y, Math.max(1, end.x - start.x), Math.max(1, end.y - start.y));
+    }
+
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = 'bold 11px Arial, sans-serif';
+    for (const site of this.bombSites) {
+      const sitePoint = point(site.position.x, site.position.z);
+      context.beginPath();
+      context.arc(sitePoint.x, sitePoint.y, 9, 0, Math.PI * 2);
+      context.fillStyle = site.id === 'A' ? 'rgba(245, 163, 75, 0.92)' : 'rgba(255, 211, 59, 0.92)';
+      context.fill();
+      context.fillStyle = '#07101d';
+      context.fillText(site.id, sitePoint.x, sitePoint.y + 0.5);
+    }
+
+    for (const bot of this.bots) {
+      if (bot.dead) continue;
+      const botPoint = point(bot.group.position.x, bot.group.position.z);
+      context.beginPath();
+      context.arc(botPoint.x, botPoint.y, 4, 0, Math.PI * 2);
+      context.fillStyle = bot.team === 0 ? '#65c9f2' : '#ff7168';
+      context.fill();
+      context.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+
+    if (this.player.alive) {
+      const playerPoint = point(this.player.position.x, this.player.position.z);
+      context.save();
+      context.translate(playerPoint.x, playerPoint.y);
+      context.rotate(-this.player.yaw);
+      context.beginPath();
+      context.moveTo(0, -10);
+      context.lineTo(7, 8);
+      context.lineTo(0, 5);
+      context.lineTo(-7, 8);
+      context.closePath();
+      context.fillStyle = '#8be7ff';
+      context.fill();
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.restore();
+    }
+    context.restore();
+
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.strokeStyle = 'rgba(151, 205, 235, 0.7)';
+    context.lineWidth = 2;
+    context.stroke();
+  }
+
   animate() {
     if (this.destroyed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.running && !this.paused) this.update(dt);
     // Snow keeps falling even while the match is paused.
     this.updateSnowfall(dt);
+    this.updateMinimap(dt);
     if (!this.destroyed) {
       for (const bot of this.bots) this.updateBotWeapon(bot);
       this.renderer.render(this.scene, this.camera);
@@ -2769,8 +2882,9 @@ export class ArenaGame {
       totalRounds: this.totalRounds,
       roundActive: this.roundActive,
       roundTransitionTimer: this.roundTransitionTimer,
+      paused: this.paused,
       scoreboardVisible: this.scoreboardVisible,
-      scoreboard: this.scoreboardVisible ? this.getScoreboardData() : null,
+      scoreboard: this.scoreboardVisible || this.paused ? this.getScoreboardData() : null,
     };
   }
 
@@ -2780,6 +2894,7 @@ export class ArenaGame {
 
   togglePause() {
     if (!this.running) return;
+    this.lastPauseToggleAt = performance.now();
     this.setScoreboardVisible(false);
     this.paused = !this.paused;
     this.keys = Object.create(null);
@@ -2789,6 +2904,7 @@ export class ArenaGame {
     if (this.paused) this.exitLock();
     else this.requestLock();
     this.callbacks.onPause?.(this.paused);
+    this.emitHud();
   }
 
   requestExit() {

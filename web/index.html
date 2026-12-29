@@ -17,6 +17,10 @@
         <div class="hud-team-clock"><strong id="hud-match-time">03:00</strong><span id="hud-match-caption">МАТЧ</span></div>
         <div class="hud-team-side hud-team-red"><strong id="hud-team-red-score">0</strong><span>КРАСНЫЕ</span></div>
       </div>
+      <div id="minimap" class="minimap" aria-label="Мини-карта Dust 2">
+        <canvas id="minimap-canvas" width="240" height="240" aria-hidden="true"></canvas>
+        <span class="minimap-label">DUST 2</span>
+      </div>
       <div class="hud-panel hud-top-left">
         <div id="hud-mode" class="hud-mode"></div>
         <div id="hud-objective" class="hud-objective"></div>
@@ -50,7 +54,7 @@
       </div>
       <div id="hud-message" class="hud-message"></div>
       <div class="crosshair" aria-hidden="true">+</div>
-      <div class="hud-controls">WASD · Shift медленная ходьба · Space прыжок · Tab счёт · LMB огонь · R перезарядка · E действие · G / 4 выбрать · ЛКМ бросок молотова · P пауза · Esc меню</div>
+      <div class="hud-controls">WASD · Shift медленная ходьба · Space прыжок · Tab счёт · LMB огонь · R перезарядка · E действие · G / 4 выбрать · ЛКМ бросок молотова · P / Esc пауза</div>
       <div id="lock-hint" class="lock-hint">Клик по арене захватывает мышь. Если захват недоступен — зажми ЛКМ и двигай мышью.</div>
 
       <div id="touch-controls" class="touch-controls" aria-label="Сенсорное управление">
@@ -93,13 +97,47 @@
         <div class="pause-card">
           <div class="eyebrow">Counter Strike 2.33 / WEB</div>
           <h2>ПАУЗА</h2>
-          <p>Матч остановлен. Можно продолжить или вернуться в меню.</p>
-          <button id="resume-button" class="button primary">Продолжить</button>
-          <button id="pause-exit-button" class="button secondary">В главное меню</button>
-          <span class="muted">P — продолжить · Esc — главное меню</span>
+          <p>Матч остановлен. Таблица игроков открыта.</p>
+          <div id="pause-scoreboard" class="pause-scoreboard">
+            <div id="pause-scoreboard-summary" class="scoreboard-summary"></div>
+            <div class="scoreboard-table-wrap">
+              <table class="scoreboard-table pause-table">
+                <thead><tr>
+                  <th><span class="scoreboard-label-full">Игрок</span><span class="scoreboard-label-short">Игр.</span></th>
+                  <th><span class="scoreboard-label-full">Команда</span><span class="scoreboard-label-short">Ком.</span></th>
+                  <th><span class="scoreboard-label-full">Убийства</span><span class="scoreboard-label-short">Уб.</span></th>
+                  <th><span class="scoreboard-label-full">Смерти</span><span class="scoreboard-label-short">См.</span></th>
+                  <th><span class="scoreboard-label-full">Здоровье</span><span class="scoreboard-label-short">HP</span></th>
+                </tr></thead>
+                <tbody id="pause-scoreboard-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="pause-actions">
+            <button id="resume-button" class="button primary">Продолжить</button>
+            <button id="pause-exit-button" class="button secondary">В главное меню</button>
+          </div>
+          <span class="muted">P / Esc — продолжить</span>
         </div>
       </div>
     </section>
+
+    <div id="loading-screen" class="loading-screen hidden" role="status" aria-live="polite" aria-label="Загрузка игры">
+      <div class="loading-noise" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="loading-card">
+        <div class="loading-eyebrow">COUNTER-STRIKE / WEB</div>
+        <h1 class="loading-title glitch-title" data-text="Counter-Strike 2.33">Counter-Strike 2.33</h1>
+        <div id="loading-mode" class="loading-mode"></div>
+        <div class="loading-status-row">
+          <span class="loading-indicator" aria-hidden="true"></span>
+          <span id="loading-status">подбор игры...</span>
+        </div>
+        <div class="loading-progress" aria-hidden="true"><span id="loading-progress"></span></div>
+        <div class="loading-hint">Подключаемся к арене Dust 2</div>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>
