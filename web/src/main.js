@@ -25,7 +25,6 @@ const hud = {
   scoreboard: document.querySelector('#scoreboard'),
   scoreboardSummary: document.querySelector('#scoreboard-summary'),
   scoreboardRows: document.querySelector('#scoreboard-rows'),
-  loadout: document.querySelector('#hud-loadout'),
 };
 
 document.body.classList.toggle('touch-device', isTouchDevice);
@@ -85,7 +84,6 @@ function loadProfile() {
 }
 
 let profile = loadProfile();
-let loadoutRenderKey = '';
 updateProfileHud();
 let activeGame = null;
 let currentMode = '';
@@ -126,7 +124,6 @@ function updateProfileHud() {
   hud.profileNickname.title = profile.nickname;
   hud.profileLevel.textContent = String(profile.level);
   hud.profileCredits.textContent = String(profile.credits);
-  renderLoadout();
 }
 
 function saveProfile() {
@@ -203,39 +200,6 @@ function showMenu(content, name) {
 function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(value).replace(/[&<>"']/g, (character) => entities[character]);
-}
-
-function renderLoadout(data = {}) {
-  if (!hud.loadout) return;
-  // The current weapon can change during Arms Race, so use the HUD value
-  // instead of always highlighting the weapon chosen in the inventory.
-  const currentWeaponId = data.weaponId || WEAPON_ORDER.find((id) => WEAPONS[id].shortName === data.weapon) || profile.selectedWeapon;
-  const renderKey = JSON.stringify([currentWeaponId, profile.skins, profile.selectedSkins]);
-  if (renderKey === loadoutRenderKey) return;
-  loadoutRenderKey = renderKey;
-  const slots = WEAPON_ORDER.flatMap((weaponId) => {
-    const skins = Object.values(SKINS).filter((skin) => skin.weapon === weaponId);
-    // Keep two empty inventory places per weapon, like the reference loadout.
-    return [...skins, ...Array.from({ length: 2 }, () => null)].map((skin) => ({ skin, weaponId }));
-  });
-
-  hud.loadout.innerHTML = slots.map(({ skin, weaponId }) => {
-    const weapon = WEAPONS[weaponId];
-    const active = currentWeaponId === weaponId ? ' is-active' : '';
-    if (!skin) {
-      return `<div class="hud-skin-slot is-locked is-placeholder${active}" data-weapon="${weaponId}" role="img" aria-label="Заблокированный slot"><div class="hud-skin-art">?</div><span class="hud-skin-slot-label">?</span></div>`;
-    }
-    const owned = profile.skins.includes(skin.id);
-    const equipped = profile.selectedSkins[skin.weapon] === skin.id;
-    const classes = [
-      'hud-skin-slot',
-      owned ? 'is-owned' : 'is-locked',
-      equipped ? 'is-equipped' : '',
-      active.trim(),
-    ].filter(Boolean).join(' ');
-    const title = owned ? `${skin.name} · ${weapon.name}` : `Заблокирован · ${skin.name}`;
-    return `<div class="${classes}" data-skin="${skin.id}" data-weapon="${weaponId}" style="--skin-color:${skin.cssColor}" role="img" aria-label="${escapeHtml(title)}" title="${escapeHtml(title)}"><div class="hud-skin-art">${owned ? escapeHtml(weapon.shortName) : '?'}</div><span class="hud-skin-slot-label">${owned ? escapeHtml(skin.rarityName.slice(0, 3).toUpperCase()) : '?'}</span></div>`;
-  }).join('');
 }
 
 function mainMenuTemplate() {
@@ -614,7 +578,6 @@ function updateHud(data) {
   hud.weapon.textContent = data.molotovEquipped ? 'Молотов' : data.weapon;
   hud.ammo.textContent = data.molotovEquipped ? `${data.molotovs} шт.` : data.ammo;
   hud.message.textContent = data.message;
-  renderLoadout(data);
   const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
   hud.scoreboard.classList.toggle('hidden', !showScoreboard);
   document.body.classList.toggle('scoreboard-open', showScoreboard);
