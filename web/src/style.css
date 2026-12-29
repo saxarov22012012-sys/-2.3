@@ -348,7 +348,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   bottom: 20px;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: 0.8fr 1.2fr 1.3fr 1.4fr;
+  grid-template-columns: 0.8fr 1.2fr 1.3fr;
   width: min(820px, calc(100% - 40px));
   padding: 9px 0;
   row-gap: 6px;
@@ -377,7 +377,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-weapon { color: #b7c9da; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-ammo-value { color: white; font-size: 26px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
 .hud-stat-value { color: white; font-size: 22px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; }
-.hud-score { color: white; font-size: 17px; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
 .hud-bottom-item.hud-profile-item {
   grid-column: 1 / -1;
   flex-direction: row;
@@ -487,7 +486,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .hud-weapon { font-size: 11px; }
   .hud-ammo-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
   .hud-stat-value { font-size: 18px; }
-  .hud-score { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
   .hud-bottom-item.hud-profile-item { gap: 8px; padding: 6px 4px 0; }
   .hud-profile-main { gap: 7px; }
   .hud-profile-nickname { font-size: 13px; }
@@ -539,7 +537,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   body.touch-device .hud-weapon { font-size: 10px; }
   body.touch-device .hud-ammo-value { font-size: 17px; }
   body.touch-device .hud-stat-value { font-size: 17px; }
-  body.touch-device .hud-score { font-size: 10px; }
 
   .touch-look { top: 120px; bottom: 100px; }
   .touch-joystick { left: 16px; bottom: 100px; width: 96px; height: 96px; }
@@ -557,5 +554,4 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
 @media (max-width: 360px) {
   .hud-health-value { font-size: 20px; }
   .hud-ammo-value { font-size: 16px; }
-  .hud-score { font-size: 10px; }
 }
