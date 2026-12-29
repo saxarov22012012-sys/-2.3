@@ -250,7 +250,12 @@ function mainMenuTemplate() {
         </aside>
       </div>
       <div class="menu-footer">
-        <span class="credits">Кредиты: ${profile.credits} · Оружие: ${selected.shortName}</span>
+        <span class="menu-footer-profile" aria-label="Профиль игрока">
+          <strong class="menu-footer-nickname">${escapeHtml(profile.nickname)}</strong> ·
+          Уровень <strong>${profile.level}</strong> ·
+          Баланс <strong class="credits">${profile.credits}</strong> кр. ·
+          Оружие: ${selected.shortName}
+        </span>
         <span>HTML5 · Three.js · без установки Godot</span>
         <span class="music-credit">
           Музыка: <a href="https://alexandernakarada.bandcamp.com/track/winter" target="_blank" rel="noopener noreferrer">Winter — Alexander Nakarada</a> ·
