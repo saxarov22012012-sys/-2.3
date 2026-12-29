@@ -401,7 +401,7 @@ function showMainMenu() {
 
 function showAuth(mode = authMode, message = '') {
   const account = readAuthAccount();
-  const registering = mode === 'register' && !account;
+  const registering = mode === 'register';
   authMode = registering ? 'register' : 'login';
   const nickname = account?.nickname || profile.nickname;
   showMenu(`
@@ -419,11 +419,11 @@ function showAuth(mode = authMode, message = '') {
           <div id="auth-message" class="auth-message ${message ? 'error' : 'hidden'}" role="alert">${escapeHtml(message)}</div>
           <button class="button primary" type="submit">${registering ? 'Создать аккаунт' : 'Войти'}</button>
         </form>
-        ${!account ? `<div class="auth-switch">
-          <span>${registering ? 'Уже есть аккаунт?' : 'Нет аккаунта?'}</span>
-          <button type="button" class="button secondary" data-action="auth-switch">${registering ? 'Войти' : 'Создать аккаунт'}</button>
-        </div>` : ''}
-        <p class="auth-note">Локальная авторизация работает в этом браузере. Пароль сохраняется только в виде PBKDF2-хеша; игровой прогресс остаётся в локальном профиле.</p>
+        <div class="auth-switch">
+          <span>${registering ? 'Уже есть аккаунт?' : account ? 'Нужен другой аккаунт?' : 'Нет аккаунта?'}</span>
+          <button type="button" class="button secondary" data-action="auth-switch">${registering ? 'Войти' : 'Регистрация'}</button>
+        </div>
+        <p class="auth-note">${registering && account ? 'В этом браузере уже есть локальный аккаунт. Новая регистрация заменит его после подтверждения; игровой прогресс сохранится.' : 'Локальная авторизация работает в этом браузере. Пароль сохраняется только в виде PBKDF2-хеша; игровой прогресс остаётся в локальном профиле.'}</p>
       </section>
     </div>`, 'auth');
 }
@@ -454,8 +454,10 @@ async function handleAuthSubmit(form) {
   try {
     const account = readAuthAccount();
     if (mode === 'register') {
-      if (account) {
-        showAuthError('Локальный аккаунт уже создан. Войдите в него.');
+      if (account && !globalThis.confirm(
+        'В этом браузере уже есть локальный аккаунт. Заменить его новым? Игровой прогресс сохранится.',
+      )) {
+        showAuthError('Регистрация отменена. Существующий аккаунт не изменён.');
         return;
       }
       const salt = createAuthSalt();
