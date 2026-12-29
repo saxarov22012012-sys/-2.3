@@ -60,6 +60,7 @@ const defaultProfile = () => ({
   skins: ['pistol-standard'],
   selectedSkins: { pistol: 'pistol-standard' },
   teamNames: { ...DEFAULT_TEAM_NAMES },
+  selectedTeam: 0,
   sensitivity: 1,
   volume: 0.7,
   fullscreen: false,
@@ -97,6 +98,7 @@ function loadProfile() {
       skins: uniqueSkins,
       selectedSkins,
       teamNames: normalizeTeamNames(saved.teamNames),
+      selectedTeam: saved.selectedTeam === 1 ? 1 : 0,
       sensitivity: Math.min(2.5, Math.max(0.3, Number(saved.sensitivity) || 1)),
       volume: Math.min(1, Math.max(0, Number.isFinite(Number(saved.volume)) ? Number(saved.volume) : 0.7)),
       fullscreen: Boolean(saved.fullscreen),
@@ -296,14 +298,32 @@ function showModes() {
       </div>
       <p>${mode.description}</p>
     </article>`).join('');
+  const teamChoice = (team) => {
+    const selected = profile.selectedTeam === team;
+    const blue = team === 0;
+    return `
+      <button type="button" class="team-choice ${blue ? 'team-choice-blue' : 'team-choice-red'} ${selected ? 'selected' : ''}"
+        data-action="select-team" data-team="${team}" aria-pressed="${selected}">
+        <span class="team-choice-dot" aria-hidden="true"></span>
+        <span class="team-choice-copy">
+          <strong>${escapeHtml(blue ? profile.teamNames.blue : profile.teamNames.red)}</strong>
+          <small>${blue ? 'Синие' : 'Красные'} · играть за эту команду</small>
+        </span>
+        <span class="team-choice-check" aria-hidden="true">${selected ? '✓' : ''}</span>
+      </button>`;
+  };
   showMenu(`
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header">
         <div class="eyebrow">Counter Strike 2.33 / ВЫБОР МАТЧА</div>
-        <h1>ВЫБЕРИ РЕЖИМ</h1>
-        <p>Каждый режим использует одну арену и простых ботов.</p>
+        <h1>ВЫБЕРИ РЕЖИМ И КОМАНДУ</h1>
+        <p>Выбор стороны применяется ко всем режимам.</p>
       </div>
+      <section class="team-select-card" aria-label="Выбор команды">
+        <div class="eyebrow">ВАША КОМАНДА</div>
+        <div class="team-choice-grid">${teamChoice(0)}${teamChoice(1)}</div>
+      </section>
       <div class="mode-list">${cards}</div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'modes');
@@ -627,6 +647,20 @@ function grantWeaponFromAdmin() {
     : `Оружие ${weapon.name} выдано нику ${profile.nickname}.`, 'success');
 }
 
+function getTeamScores(data) {
+  const playerTeam = data.playerTeam === 1 ? 1 : 0;
+  if (Number.isFinite(data.blue) && Number.isFinite(data.red)) {
+    return { playerTeam, blue: data.blue, red: data.red };
+  }
+  const playerScore = data.scorePlayer ?? 0;
+  const enemyScore = data.scoreEnemy ?? 0;
+  return {
+    playerTeam,
+    blue: playerTeam === 0 ? playerScore : enemyScore,
+    red: playerTeam === 0 ? enemyScore : playerScore,
+  };
+}
+
 function showResult(result) {
   const won = result.won;
   const draw = Boolean(result.draw);
@@ -637,6 +671,8 @@ function showResult(result) {
   saveProfile();
   currentMode = result.mode;
   const scoreLabel = result.mode === 'duel' ? 'Счёт дуэли' : result.mode === 'bomb' ? 'Счёт раундов' : 'Счёт команды';
+  const teamScores = getTeamScores(result);
+  const resultTeamNames = result.teamNames || profile.teamNames;
   showMenu(`
     <div class="menu-shell">
       <div class="topline"></div>
@@ -646,7 +682,8 @@ function showResult(result) {
       </div>
       <div class="result-card">
         <h2 class="${draw ? 'draw' : won ? 'win' : 'loss'}">${draw ? 'НИЧЬЯ' : won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
-        <div class="result-mode">${scoreLabel}: ${result.scorePlayer} : ${result.scoreEnemy}</div>
+        <div class="result-mode">${scoreLabel}: ${teamScores.blue} : ${teamScores.red}</div>
+        <div class="result-mode result-team-order">Синие: ${escapeHtml(resultTeamNames.blue)} · Красные: ${escapeHtml(resultTeamNames.red)}</div>
         <div class="result-team-names">
           <span class="team-name-blue">${escapeHtml(result.teamNames?.blue || profile.teamNames.blue)}</span>
           <span class="team-name-red">${escapeHtml(result.teamNames?.red || profile.teamNames.red)}</span>
@@ -691,7 +728,8 @@ function renderScoreboardRows(tbody, data) {
 
 function renderScoreboard(data) {
   const round = data.totalRounds > 1 ? ` · раунд ${data.roundNumber}/${data.totalRounds}` : '';
-  const summary = `${data.mode} · ${data.scorePlayer} : ${data.scoreEnemy}${round} · ${data.timeLeft}`;
+  const scores = getTeamScores(data.scoreboard || data);
+  const summary = `${data.mode} · Синие ${scores.blue} : ${scores.red} Красные${round} · ${data.timeLeft}`;
   if (hud.scoreboardSummary) hud.scoreboardSummary.textContent = summary;
   if (hud.pauseScoreboardSummary) hud.pauseScoreboardSummary.textContent = summary;
   renderScoreboardRows(hud.scoreboardRows, data);
@@ -708,8 +746,9 @@ function updateHud(data) {
   hud.weapon.textContent = data.molotovEquipped ? 'Молотов' : data.weapon;
   hud.ammo.textContent = data.molotovEquipped ? `${data.molotovs} шт.` : data.ammo;
   hud.message.textContent = data.message;
-  if (hud.teamBlueScore) hud.teamBlueScore.textContent = String(data.scorePlayer ?? 0);
-  if (hud.teamRedScore) hud.teamRedScore.textContent = String(data.scoreEnemy ?? 0);
+  const scores = getTeamScores(data);
+  if (hud.teamBlueScore) hud.teamBlueScore.textContent = String(scores.blue);
+  if (hud.teamRedScore) hud.teamRedScore.textContent = String(scores.red);
   const teamNames = data.teamNames || profile.teamNames;
   if (hud.teamBlueName) hud.teamBlueName.textContent = teamNames.blue;
   if (hud.teamRedName) hud.teamRedName.textContent = teamNames.red;
@@ -766,6 +805,7 @@ async function startGame(mode) {
       ownedWeapons: profile.ownedWeapons,
       selectedSkins: profile.selectedSkins,
       teamNames: profile.teamNames,
+      playerTeam: profile.selectedTeam,
       sensitivity: profile.sensitivity,
       volume: profile.volume,
       touchDevice: isTouchDevice,
@@ -812,6 +852,11 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'cases') { caseMessage = ''; showCases(); }
   else if (action === 'settings') { notice = ''; showSettings(); }
   else if (action === 'admin') showAdmin();
+  else if (action === 'select-team') {
+    profile.selectedTeam = Number(button.dataset.team) === 1 ? 1 : 0;
+    saveProfile();
+    showModes();
+  }
   else if (action === 'menu') showMainMenu();
   else if (action === 'start') startGame(button.dataset.mode);
   else if (action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
