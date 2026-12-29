@@ -138,6 +138,12 @@ button { -webkit-tap-highlight-color: transparent; }
 .info-list li { display: flex; gap: 12px; color: #d5e2f1; line-height: 1.4; }
 .info-list li::before { content: "◆"; color: var(--cyan); font-size: 11px; padding-top: 5px; }
 .info-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.menu-profile { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.menu-profile-heading { color: var(--cyan); font-size: 12px; letter-spacing: 0.12em; font-weight: 800; }
+.menu-profile-nickname { margin-top: 8px; color: white; font-size: 24px; font-weight: 800; overflow-wrap: anywhere; }
+.menu-profile-stats { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+.menu-profile-stats strong { color: var(--orange); font-size: 16px; }
+.menu-profile-stats span:first-child strong { color: var(--cyan); }
 .menu-footer { display: flex; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 20px; }
 .credits { color: var(--orange); }
 .music-credit a { color: var(--cyan); text-decoration: none; }
