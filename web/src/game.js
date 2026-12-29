@@ -32,6 +32,11 @@ const RECOIL = {
   smg: { pitch: 0.018, yaw: 0.006, distance: 0.055, tilt: 0.075 },
   rifle: { pitch: 0.055, yaw: 0.010, distance: 0.110, tilt: 0.16 },
 };
+const MAP_HALF = 32;
+const WALL_HEIGHT = 4.2;
+const WALL_COLOR = 0xa9b6c2;
+const SNOW_COLOR = 0xf2f7fc;
+const CRATE_COLOR = 0x8a6a45;
 
 function disposeMaterial(material) {
   const ownedSlots = material.userData?.taktikaOwnedTextureSlots;
@@ -57,14 +62,15 @@ export class ArenaGame {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x07101d);
     this.scene.fog = new THREE.Fog(0x07101d, 28, 68);
-    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 100);
+    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 260);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.enabled = !options.touchDevice;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.id = 'arena-canvas';
     this.renderer.domElement.tabIndex = 0;
     this.container.appendChild(this.renderer.domElement);
@@ -80,7 +86,8 @@ export class ArenaGame {
     this.listeners = [];
     this.keys = Object.create(null);
 
-    this.playerSpawn = new THREE.Vector3(0, 0, 12);
+    this.playableHalf = MAP_HALF - 0.6;
+    this.playerSpawn = new THREE.Vector3(0, 0, 26);
     this.player = {
       position: this.playerSpawn.clone(),
       yaw: 0,
@@ -93,8 +100,8 @@ export class ArenaGame {
     this.playerRespawnTimer = 0;
     this.mapName = 'Dust 2';
     this.bombSites = [
-      { id: 'A', position: new THREE.Vector3(-13, 0, -12) },
-      { id: 'B', position: new THREE.Vector3(13, 0, -12) },
+      { id: 'A', position: new THREE.Vector3(-18, 0, -18) },
+      { id: 'B', position: new THREE.Vector3(18, 0, -18) },
     ];
     this.bombSite = this.bombSites[0].position;
     this.bombSiteId = 'A';
@@ -307,83 +314,95 @@ export class ArenaGame {
   }
 
   buildWorld() {
-    // Dust 2-inspired arena: warm sand, three lanes and two plant zones.
-    this.scene.background.set(0x9fb6c2);
-    this.scene.fog.color.set(0xc7a576);
-    this.scene.fog.near = 30;
-    this.scene.fog.far = 78;
-    const hemisphere = new THREE.HemisphereLight(0xffe3b5, 0x806044, 2.0);
+    // Snow-covered Dust 2: a large arena with long corridors, narrow arched
+    // passages, crate cover, snow drifts and falling snow.
+    this.scene.background.set(0xc3d4e2);
+    this.scene.fog.color.set(0xd7e3ee);
+    this.scene.fog.near = 42;
+    this.scene.fog.far = 135;
+    const hemisphere = new THREE.HemisphereLight(0xeaf4ff, 0x93a3b3, 2.1);
     this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffd09a, 2.6);
-    sun.position.set(-18, 28, 12);
+    const sun = new THREE.DirectionalLight(0xfff2df, 2.3);
+    sun.position.set(-30, 46, 22);
+    sun.castShadow = !this.touchDevice;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -38;
+    sun.shadow.camera.right = 38;
+    sun.shadow.camera.top = 38;
+    sun.shadow.camera.bottom = -38;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 150;
+    sun.shadow.bias = -0.0006;
     this.scene.add(sun);
 
-    const floorColor = 0xb88d58;
-    const wallColor = 0xc49a64;
-    const darkSand = 0x9b764c;
-    const lightSand = 0xddb98a;
-    const trimColor = 0xe2c28c;
-    const floor = this.addBox([40, 0.2, 40], [0, -0.1, 0], floorColor, false, true);
-    floor.material.map = this.makeSandTexture();
+    // A wide snow field around the arena keeps the winter landscape grounded.
+    const outerSnow = new THREE.Mesh(
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshStandardMaterial({ color: 0xe8f0f8, roughness: 1 }),
+    );
+    outerSnow.rotation.x = -Math.PI / 2;
+    outerSnow.position.y = -0.12;
+    outerSnow.receiveShadow = true;
+    this.world.add(outerSnow);
+
+    const floor = this.addBox([MAP_HALF * 2, 0.2, MAP_HALF * 2], [0, -0.1, 0], 0xeef4fa, false, true);
+    floor.material.map = this.makeSnowTexture();
     floor.material.needsUpdate = true;
 
-    // Sand perimeter with a lighter cap and buttresses.
-    this.addBox([40, 4.2, 0.6], [0, 2.1, -20], wallColor);
-    this.addBox([40, 4.2, 0.6], [0, 2.1, 20], wallColor);
-    this.addBox([0.6, 4.2, 40], [-20, 2.1, 0], wallColor);
-    this.addBox([0.6, 4.2, 40], [20, 2.1, 0], wallColor);
-    this.addBox([40, 0.18, 0.85], [0, 4.28, -20], trimColor, false, false);
-    this.addBox([40, 0.18, 0.85], [0, 4.28, 20], trimColor, false, false);
-    this.addBox([0.85, 0.18, 40], [-20, 4.28, 0], trimColor, false, false);
-    this.addBox([0.85, 0.18, 40], [20, 4.28, 0], trimColor, false, false);
-    for (const z of [-16, -8, 0, 8, 16]) {
-      this.addBox([0.75, 3.8, 1.1], [-19.55, 1.9, z], darkSand, false, false);
-      this.addBox([0.75, 3.8, 1.1], [19.55, 1.9, z], darkSand, false, false);
+    // Perimeter walls with snow caps and buttresses.
+    const half = MAP_HALF;
+    const perimeter = [
+      { size: [half * 2, WALL_HEIGHT, 0.8], at: [0, WALL_HEIGHT / 2, -half], cap: [half * 2, 0.18, 1.1], capAt: [0, WALL_HEIGHT + 0.09, -half] },
+      { size: [half * 2, WALL_HEIGHT, 0.8], at: [0, WALL_HEIGHT / 2, half], cap: [half * 2, 0.18, 1.1], capAt: [0, WALL_HEIGHT + 0.09, half] },
+      { size: [0.8, WALL_HEIGHT, half * 2], at: [-half, WALL_HEIGHT / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [-half, WALL_HEIGHT + 0.09, 0] },
+      { size: [0.8, WALL_HEIGHT, half * 2], at: [half, WALL_HEIGHT / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [half, WALL_HEIGHT + 0.09, 0] },
+    ];
+    for (const wall of perimeter) {
+      this.addBox(wall.size, wall.at, WALL_COLOR);
+      this.addBox(wall.cap, wall.capAt, SNOW_COLOR, false, false);
+    }
+    for (const z of [-26, -16, -6, 4, 14, 24]) {
+      this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [-half + 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
+      this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [half - 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
     }
 
-    // Long A: a long, covered corridor on the left.
-    this.addBox([0.8, 3.4, 14], [-18, 1.7, 3], wallColor);
-    this.addBox([0.8, 3.4, 14], [-10, 1.7, 3], wallColor);
-    this.addBox([1.0, 0.16, 14], [-18, 3.48, 3], lightSand, false, false);
-    this.addBox([1.0, 0.16, 14], [-10, 3.48, 3], lightSand, false, false);
-    this.addArch(-14, 7, 7.2, 3.4, 0.8, wallColor, trimColor);
-    this.addArch(-14, -4, 7.2, 3.4, 0.8, wallColor, trimColor);
-    this.addCrate([-16.7, 0.7, 1.5], [1.4, 1.4, 1.4]);
-    this.addCrate([-11.3, 0.7, -1.5], [1.4, 1.4, 1.4]);
+    // LONG A: a long covered corridor on the left with arches and crate cover.
+    this.addCorridorZ(-22, 20, -12, 3.2, [20, 16, 6, -4]);
+    this.addCrate([-23.1, 0.45, 10], [0.9, 0.9, 0.9]);
+    this.addCrate([-20.9, 0.45, -2], [0.9, 0.9, 0.9]);
 
-    // Mid: an open central zone with a ground marker, cover and an arch.
-    this.addBox([6, 0.04, 5], [0, 0.02, 2], lightSand, false, false);
+    // TUNNELS B: a narrow passage on the right with its own arches.
+    this.addCorridorZ(22, 20, -8, 2.4, [20, 14, 2, -8]);
+    this.addCrate([22.9, 0.3, 8], [0.6, 0.6, 0.6]);
+    this.addCrate([21.1, 0.3, -2], [0.6, 0.6, 0.6]);
+
+    // MID: a wall with two narrow arched passages.
+    const doorZ = 4;
+    for (const [start, end] of this.segmentRuns(-16, 16, [-4, 4], 2.4)) {
+      this.addBox([end - start, WALL_HEIGHT, 0.8], [(start + end) / 2, WALL_HEIGHT / 2, doorZ], WALL_COLOR);
+      this.addBox([end - start, 0.16, 1.0], [(start + end) / 2, WALL_HEIGHT + 0.08, doorZ], SNOW_COLOR, false, false);
+    }
+    for (const x of [-4, 4]) this.addArch(x, doorZ, 4.0, WALL_HEIGHT, 1.2, WALL_COLOR, SNOW_COLOR);
+
     const midRing = new THREE.Mesh(
       new THREE.RingGeometry(2.4, 2.55, 48),
-      new THREE.MeshBasicMaterial({ color: 0xf0d29a, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xdfeaf6, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
     );
     midRing.rotation.x = -Math.PI / 2;
-    midRing.position.set(0, 0.075, 2);
+    midRing.position.set(0, 0.075, 14);
     this.world.add(midRing);
-    this.makeGroundLabel('MID', new THREE.Vector3(0, 0.09, 2), '#fff0c2', 2.4);
-    this.addArch(0, -5, 7.2, 3.4, 0.8, wallColor, trimColor);
-    this.addCrate([-5, 0.75, 4], [1.5, 1.5, 1.5]);
-    this.addCrate([5, 0.75, -1], [1.5, 1.5, 1.5]);
-    this.addBox([2.4, 1.2, 1.4], [-6, 0.6, 8], darkSand);
-    this.addBox([2.4, 1.2, 1.4], [6, 0.6, 8], darkSand);
+    this.makeGroundLabel('MID', new THREE.Vector3(0, 0.09, 14), '#e8f2ff', 2.4);
 
-    // Tunnels B: a narrow, offset passage on the right.
-    this.addBox([0.8, 3.4, 14], [10, 1.7, 3], wallColor);
-    this.addBox([0.8, 3.4, 14], [18, 1.7, 3], wallColor);
-    this.addBox([1.0, 0.16, 14], [10, 3.48, 3], lightSand, false, false);
-    this.addBox([1.0, 0.16, 14], [18, 3.48, 3], lightSand, false, false);
-    this.addArch(14, 7, 6.4, 3.4, 0.8, wallColor, trimColor);
-    this.addArch(14, -5, 6.4, 3.4, 0.8, wallColor, trimColor);
-    this.addBox([0.7, 2.8, 4], [12, 1.4, 1], darkSand);
-    this.addBox([0.7, 2.8, 4], [16, 1.4, -2], darkSand);
-
-    // Wooden crate cover around both plant zones.
-    this.addCrate([-17.5, 0.75, -12], [2, 1.5, 2]);
-    this.addCrate([-17.5, 0.75, -16], [2, 1.5, 2]);
-    this.addCrate([-8, 0.75, -12], [2, 1.5, 2]);
-    this.addCrate([17.5, 0.75, -12], [2, 1.5, 2]);
-    this.addCrate([17.5, 0.75, -16], [2, 1.5, 2]);
-    this.addCrate([8, 0.75, -12], [2, 1.5, 2]);
+    // Crate cover across mid, both lanes and the plant zones.
+    const crates = [
+      [-10, 0.8, 10, 1.6], [-8.2, 0.6, 10, 1.2], [10, 0.8, 10, 1.6], [8.2, 1.0, 10, 2.0],
+      [-10, 0.7, -2, 1.4], [10, 0.7, -2, 1.4], [2.5, 0.6, 12, 1.2],
+      [-8, 0.8, 22, 1.6], [8, 0.8, 22, 1.6], [-14, 0.7, 16, 1.4], [14, 0.7, 16, 1.4],
+      [-6, 0.7, -12, 1.4], [6, 0.7, -12, 1.4],
+      [-22, 0.75, -18, 1.5], [-14, 0.75, -20, 1.5], [-18, 0.75, -23, 1.5],
+      [22, 0.75, -18, 1.5], [14, 0.75, -20, 1.5], [18, 0.75, -23, 1.5],
+    ];
+    for (const [x, y, z, size] of crates) this.addCrate([x, y, z], [size, size, size]);
 
     for (const site of this.bombSites) {
       const color = site.id === 'A' ? 0xf27a1a : 0xf2c14e;
@@ -393,61 +412,200 @@ export class ArenaGame {
       this.addBox([5.8, 0.05, 0.12], [x, 0.06, z + 2.85], color, false, false);
       this.addBox([0.12, 0.05, 5.8], [x - 2.85, 0.06, z], color, false, false);
       this.addBox([0.12, 0.05, 5.8], [x + 2.85, 0.06, z], color, false, false);
-      this.makeGroundLabel(site.id, site.position.clone().add(new THREE.Vector3(0, 0.09, 0)), site.id === 'A' ? '#fff0c2' : '#fff4cf', 3.2);
+      this.makeGroundLabel(site.id, site.position.clone().add(new THREE.Vector3(0, 0.09, 0)), site.id === 'A' ? '#fff4e2' : '#fff8e0', 3.2);
       this.makeTextSprite(`ПЛЕНТ ${site.id}`, site.position.clone().add(new THREE.Vector3(0, 2.4, 0)), site.id === 'A' ? '#ffb15c' : '#ffe08a', 4.8);
     }
 
-    this.makeTextSprite('LONG A', new THREE.Vector3(-14, 2.8, 5), '#f4d49a', 4.0);
-    this.makeTextSprite('MID', new THREE.Vector3(0, 3.2, 2), '#f4d49a', 3.0);
-    this.makeTextSprite('TUNNELS B', new THREE.Vector3(14, 2.8, 5), '#f4d49a', 4.6);
-    this.addBox([4, 0.03, 3], [0, 0.02, 13], 0x315f73, false, false);
-    this.makeTextSprite('СВОЙ СПАВН', new THREE.Vector3(0, 1.8, 15), '#65c9f2', 4.2);
-    this.makeTextSprite('ПРОТИВНИК', new THREE.Vector3(0, 1.8, -17), '#f28c7a', 4.2);
+    this.makeTextSprite('LONG A', new THREE.Vector3(-22, 2.8, 18), '#eaf4ff', 4.0);
+    this.makeTextSprite('MID', new THREE.Vector3(0, 3.2, 14), '#eaf4ff', 3.0);
+    this.makeTextSprite('TUNNELS B', new THREE.Vector3(22, 2.8, 18), '#eaf4ff', 4.6);
+    this.addBox([5, 0.03, 4], [0, 0.02, 26], 0x315f73, false, false);
+    this.makeTextSprite('СВОЙ СПАВН', new THREE.Vector3(0, 1.8, 29), '#65c9f2', 4.2);
+    this.makeTextSprite('ПРОТИВНИК', new THREE.Vector3(0, 1.8, -29), '#f28c7a', 4.2);
 
-    // Low-poly dunes beyond the playable perimeter reinforce the desert setting.
-    const duneMaterial = new THREE.MeshStandardMaterial({ color: 0xc59b62, roughness: 1 });
-    for (const [x, z, scale] of [[-25, -10, 1.4], [25, -12, 1.7], [-25, 14, 1.2], [25, 15, 1.5]]) {
-      const dune = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), duneMaterial);
-      dune.position.set(x, 1, z);
-      dune.scale.set(scale, 0.65, 1);
-      this.world.add(dune);
+    // Snow drifts piled against walls and in open corners.
+    const driftMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f9fd, roughness: 1 });
+    const drifts = [
+      [-28, 24, 3.2, 2.2], [28, 24, 3.0, 2.0], [-28, -24, 3.4, 2.4], [28, -26, 3.2, 2.2],
+      [-14, 28, 2.6, 1.8], [14, 28, 2.8, 1.9], [-6, -28, 3.0, 2.0], [6, -28, 2.8, 1.9],
+      [-16, 1, 2.2, 1.6], [16, 1, 2.2, 1.6], [-26, 4, 1.8, 3.0], [26, 4, 1.8, 3.0],
+    ];
+    for (const [x, z, scaleX, scaleZ] of drifts) {
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), driftMaterial);
+      drift.position.set(x, -0.05, z);
+      drift.scale.set(scaleX, 0.32, scaleZ);
+      this.world.add(drift);
     }
+
+    // Distant snowy hills and pine trees beyond the playable perimeter.
+    const hillMaterial = new THREE.MeshStandardMaterial({ color: 0xe4edf6, roughness: 1 });
+    for (const [x, z, scale] of [[-48, -18, 1.6], [48, -20, 1.8], [-48, 20, 1.4], [48, 22, 1.5], [0, -54, 2.0], [0, 54, 1.7]]) {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 8), hillMaterial);
+      hill.position.set(x, -1.2, z);
+      hill.scale.set(scale, 0.5, scale);
+      this.world.add(hill);
+    }
+    const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 });
+    const needlesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d4a, roughness: 1 });
+    const trunkGeometry = new THREE.CylinderGeometry(0.22, 0.32, 2.4, 8);
+    const needlesGeometry = new THREE.ConeGeometry(1.7, 4.2, 10);
+    const snowConeGeometry = new THREE.ConeGeometry(1.45, 2.6, 10);
+    const trees = [
+      [-38, -30, 1.1], [-40, -12, 1.3], [-38, 8, 1.0], [-40, 28, 1.2],
+      [38, -30, 1.2], [40, -10, 1.1], [38, 10, 1.3], [40, 30, 1.0],
+      [-24, -40, 1.2], [-6, -42, 1.0], [12, -40, 1.3], [28, -42, 1.1],
+      [-20, 40, 1.1], [0, 42, 1.3], [20, 40, 1.0],
+    ];
+    for (const [x, z, scale] of trees) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+      trunk.position.y = 1.2;
+      const needles = new THREE.Mesh(needlesGeometry, needlesMaterial);
+      needles.position.y = 3.6;
+      const snowCone = new THREE.Mesh(snowConeGeometry, driftMaterial);
+      snowCone.position.y = 4.9;
+      tree.add(trunk, needles, snowCone);
+      tree.position.set(x, 0, z);
+      tree.scale.setScalar(scale);
+      this.world.add(tree);
+    }
+
+    this.createSnowfall();
   }
 
-  makeSandTexture() {
+  makeSnowTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
     const context = canvas.getContext('2d');
-    context.fillStyle = '#b88d58';
+    context.fillStyle = '#eef4fa';
     context.fillRect(0, 0, 128, 128);
-    let seed = 17;
+    let seed = 23;
     const random = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let index = 0; index < 1800; index += 1) {
-      context.fillStyle = random() > 0.5 ? 'rgba(255, 225, 170, 0.12)' : 'rgba(80, 55, 30, 0.10)';
+    for (let index = 0; index < 2200; index += 1) {
+      context.fillStyle = random() > 0.5 ? 'rgba(255, 255, 255, 0.35)' : 'rgba(150, 175, 200, 0.16)';
       const size = random() * 2 + 0.5;
       context.fillRect(random() * 128, random() * 128, size, size);
     }
-    context.strokeStyle = 'rgba(90, 60, 35, 0.08)';
-    context.lineWidth = 1;
-    for (let y = 8; y < 128; y += 16) {
+    // Faint wind ripples and boot tracks in the snow.
+    context.strokeStyle = 'rgba(140, 165, 190, 0.18)';
+    context.lineWidth = 1.4;
+    for (let y = 10; y < 128; y += 22) {
       context.beginPath();
       context.moveTo(0, y);
-      context.bezierCurveTo(32, y - 3, 96, y + 3, 128, y);
+      context.bezierCurveTo(32, y - 4, 96, y + 4, 128, y);
       context.stroke();
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(8, 8);
+    texture.repeat.set(14, 14);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
 
-  addArch(x, z, width, height = 3.4, depth = 0.8, color = 0xc49a64, capColor = 0xe2c28c) {
+  segmentRuns(from, to, archPositions, gap) {
+    const sorted = [...archPositions].sort((a, b) => a - b);
+    const runs = [];
+    let cursor = from;
+    for (const arch of sorted) {
+      const start = arch - gap;
+      const end = arch + gap;
+      if (start > cursor) runs.push([cursor, Math.min(start, to)]);
+      cursor = Math.max(cursor, end);
+    }
+    if (cursor < to) runs.push([cursor, to]);
+    return runs.filter(([start, end]) => end - start > 0.05);
+  }
+
+  addCorridorZ(centerX, zStart, zEnd, innerWidth, archPositions = []) {
+    const offset = innerWidth / 2 + 0.4;
+    const from = Math.min(zStart, zEnd);
+    const to = Math.max(zStart, zEnd);
+    for (const side of [-1, 1]) {
+      const x = centerX + side * offset;
+      for (const [start, end] of this.segmentRuns(from, to, archPositions, 0.6)) {
+        const length = end - start;
+        const centerZ = (start + end) / 2;
+        this.addBox([0.8, WALL_HEIGHT, length], [x, WALL_HEIGHT / 2, centerZ], WALL_COLOR);
+        this.addBox([1.0, 0.16, length], [x, WALL_HEIGHT + 0.08, centerZ], SNOW_COLOR, false, false);
+      }
+    }
+    for (const z of archPositions) {
+      this.addArch(centerX, z, innerWidth + 0.8, WALL_HEIGHT, 1.2, WALL_COLOR, SNOW_COLOR);
+    }
+  }
+
+  createSnowfall() {
+    const count = 2400;
+    const positions = new Float32Array(count * 3);
+    const speeds = new Float32Array(count);
+    const phases = new Float32Array(count);
+    for (let index = 0; index < count; index += 1) {
+      positions[index * 3] = rand(-34, 34);
+      positions[index * 3 + 1] = rand(0, 24);
+      positions[index * 3 + 2] = rand(-34, 34);
+      speeds[index] = rand(1.2, 2.8);
+      phases[index] = rand(0, Math.PI * 2);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    // Soft round flakes instead of square points.
+    const flakeCanvas = document.createElement('canvas');
+    flakeCanvas.width = 64;
+    flakeCanvas.height = 64;
+    const flakeContext = flakeCanvas.getContext('2d');
+    const gradient = flakeContext.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gradient.addColorStop(0.45, 'rgba(255, 255, 255, 0.85)');
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    flakeContext.fillStyle = gradient;
+    flakeContext.fillRect(0, 0, 64, 64);
+    const flakeTexture = new THREE.CanvasTexture(flakeCanvas);
+    flakeTexture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.34,
+      map: flakeTexture,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.snowfall = { points, positions, speeds, phases, count };
+    this.snowTime = 0;
+  }
+
+  updateSnowfall(dt) {
+    if (!this.snowfall) return;
+    this.snowTime += dt;
+    const { points, positions, speeds, phases, count } = this.snowfall;
+    const center = this.player.position;
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * 3;
+      positions[offset + 1] -= speeds[index] * dt;
+      positions[offset] += Math.sin(this.snowTime * 0.8 + phases[index]) * dt * 0.6;
+      positions[offset + 2] += Math.cos(this.snowTime * 0.6 + phases[index]) * dt * 0.4;
+      if (positions[offset + 1] < 0) {
+        positions[offset + 1] = rand(20, 24);
+        positions[offset] = center.x + rand(-32, 32);
+        positions[offset + 2] = center.z + rand(-32, 32);
+      }
+      // Keep the snow volume centred on the player so it never runs out.
+      if (positions[offset] - center.x > 34) positions[offset] -= 68;
+      else if (positions[offset] - center.x < -34) positions[offset] += 68;
+      if (positions[offset + 2] - center.z > 34) positions[offset + 2] -= 68;
+      else if (positions[offset + 2] - center.z < -34) positions[offset + 2] += 68;
+    }
+    points.geometry.attributes.position.needsUpdate = true;
+  }
+
+  addArch(x, z, width, height = 3.4, depth = 0.8, color = WALL_COLOR, capColor = SNOW_COLOR) {
     const pillarWidth = 0.8;
     const pillarHeight = height - 0.65;
     this.addBox([pillarWidth, pillarHeight, depth], [x - width / 2, pillarHeight / 2, z], color);
@@ -455,6 +613,8 @@ export class ArenaGame {
     this.addBox([width + pillarWidth, 0.65, depth], [x, height - 0.325, z], capColor, false, true);
     this.addBox([pillarWidth + 0.15, 0.16, depth + 0.15], [x - width / 2, pillarHeight + 0.08, z], capColor, false, false);
     this.addBox([pillarWidth + 0.15, 0.16, depth + 0.15], [x + width / 2, pillarHeight + 0.08, z], capColor, false, false);
+    // A thick layer of snow settles on top of every arch.
+    this.addBox([width + pillarWidth + 0.2, 0.14, depth + 0.2], [x, height + 0.07, z], SNOW_COLOR, false, false);
   }
 
   addBox(size, position, color, solid = true, shootable = true) {
@@ -480,7 +640,7 @@ export class ArenaGame {
   }
 
   addCrate(position, size) {
-    this.addBox(size, position, 0x9a7348);
+    this.addBox(size, position, CRATE_COLOR);
     const [width, height, depth] = size;
     const [x, y, z] = position;
     const frontZ = z + depth / 2 + 0.025;
@@ -489,6 +649,8 @@ export class ArenaGame {
     this.addBox([width + 0.04, 0.08, 0.08], [x, y - height / 2 + 0.12, frontZ], trimColor, false, false);
     this.addBox([0.08, height, 0.08], [x - width / 2 + 0.12, y, frontZ], trimColor, false, false);
     this.addBox([0.08, height, 0.08], [x + width / 2 - 0.12, y, frontZ], trimColor, false, false);
+    // Snow settles on the crate lid.
+    this.addBox([width + 0.08, 0.12, depth + 0.08], [x, y + height / 2 + 0.06, z], SNOW_COLOR, false, false);
   }
 
   makeGroundLabel(text, position, color, scale = 3) {
@@ -778,16 +940,16 @@ export class ArenaGame {
 
   spawnBots() {
     if (this.mode === 'duel') {
-      this.spawnBot(1, new THREE.Vector3(0, 0, -16));
+      this.spawnBot(1, new THREE.Vector3(0, 0, -26));
       return;
     }
     if (this.mode !== 'arms') {
-      this.spawnBot(0, new THREE.Vector3(-6, 0, 14));
-      this.spawnBot(0, new THREE.Vector3(6, 0, 14));
+      this.spawnBot(0, new THREE.Vector3(-6, 0, 27));
+      this.spawnBot(0, new THREE.Vector3(6, 0, 27));
     }
-    this.spawnBot(1, new THREE.Vector3(-12, 0, -15));
-    this.spawnBot(1, new THREE.Vector3(0, 0, -16));
-    this.spawnBot(1, new THREE.Vector3(12, 0, -15));
+    this.spawnBot(1, new THREE.Vector3(-12, 0, -26));
+    this.spawnBot(1, new THREE.Vector3(0, 0, -27));
+    this.spawnBot(1, new THREE.Vector3(12, 0, -26));
   }
 
   spawnBot(team, position) {
@@ -1185,8 +1347,8 @@ export class ArenaGame {
   shatterMolotov(projectile, impact) {
     if (!this.projectiles.includes(projectile)) return;
     const position = impact.clone();
-    position.x = THREE.MathUtils.clamp(position.x, -19.2, 19.2);
-    position.z = THREE.MathUtils.clamp(position.z, -19.2, 19.2);
+    position.x = THREE.MathUtils.clamp(position.x, -this.playableHalf + 0.2, this.playableHalf - 0.2);
+    position.z = THREE.MathUtils.clamp(position.z, -this.playableHalf + 0.2, this.playableHalf - 0.2);
     position.y = this.getGroundHeight(position.x, position.z) + 0.04;
     this.removeProjectile(projectile);
     this.createFirePool(position);
@@ -1437,17 +1599,19 @@ export class ArenaGame {
 
   movePlayer(dx, dz) {
     const position = this.player.position;
-    const nextX = THREE.MathUtils.clamp(position.x + dx, -19.4, 19.4);
+    const limit = this.playableHalf;
+    const nextX = THREE.MathUtils.clamp(position.x + dx, -limit, limit);
     if (!this.collides(nextX, position.z, position.y, 0.35)) position.x = nextX;
-    const nextZ = THREE.MathUtils.clamp(position.z + dz, -19.4, 19.4);
+    const nextZ = THREE.MathUtils.clamp(position.z + dz, -limit, limit);
     if (!this.collides(position.x, nextZ, position.y, 0.35)) position.z = nextZ;
   }
 
   moveBot(bot, dx, dz) {
     const position = bot.group.position;
-    const nextX = THREE.MathUtils.clamp(position.x + dx, -19.4, 19.4);
+    const limit = this.playableHalf;
+    const nextX = THREE.MathUtils.clamp(position.x + dx, -limit, limit);
     if (!this.collides(nextX, position.z, 0, 0.35)) position.x = nextX;
-    const nextZ = THREE.MathUtils.clamp(position.z + dz, -19.4, 19.4);
+    const nextZ = THREE.MathUtils.clamp(position.z + dz, -limit, limit);
     if (!this.collides(position.x, nextZ, 0, 0.35)) position.z = nextZ;
   }
 
@@ -2029,6 +2193,8 @@ export class ArenaGame {
     if (this.destroyed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.running && !this.paused) this.update(dt);
+    // Snow keeps falling even while the match is paused.
+    this.updateSnowfall(dt);
     if (!this.destroyed) {
       for (const bot of this.bots) this.updateBotWeapon(bot);
       this.renderer.render(this.scene, this.camera);
