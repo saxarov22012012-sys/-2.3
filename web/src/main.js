@@ -19,6 +19,9 @@ const hud = {
   weapon: document.querySelector('#hud-weapon'),
   ammo: document.querySelector('#hud-ammo'),
   message: document.querySelector('#hud-message'),
+  profileNickname: document.querySelector('#hud-profile-nickname'),
+  profileLevel: document.querySelector('#hud-profile-level'),
+  profileCredits: document.querySelector('#hud-profile-credits'),
   scoreboard: document.querySelector('#scoreboard'),
   scoreboardSummary: document.querySelector('#scoreboard-summary'),
   scoreboardRows: document.querySelector('#scoreboard-rows'),
@@ -28,6 +31,8 @@ document.body.classList.toggle('touch-device', isTouchDevice);
 
 const STORAGE_KEY = 'taktika-web-profile-v1';
 const defaultProfile = () => ({
+  nickname: 'Игрок',
+  level: 1,
   credits: 2500,
   ownedWeapons: ['pistol'],
   selectedWeapon: 'pistol',
@@ -60,6 +65,10 @@ function loadProfile() {
     }
     if (!selectedSkins.pistol) selectedSkins.pistol = 'pistol-standard';
     return {
+      nickname: typeof saved.nickname === 'string' && saved.nickname.trim()
+        ? saved.nickname.trim().slice(0, 24)
+        : fallback.nickname,
+      level: Number.isFinite(Number(saved.level)) ? Math.max(1, Math.floor(Number(saved.level))) : fallback.level,
       credits: Number.isFinite(Number(saved.credits)) ? Math.max(0, Math.floor(Number(saved.credits))) : fallback.credits,
       ownedWeapons: uniqueOwned,
       selectedWeapon: uniqueOwned.includes(saved.selectedWeapon) ? saved.selectedWeapon : 'pistol',
@@ -75,6 +84,7 @@ function loadProfile() {
 }
 
 let profile = loadProfile();
+updateProfileHud();
 let activeGame = null;
 let currentMode = '';
 let screenName = 'menu';
@@ -108,12 +118,21 @@ function setMusicEnabled(enabled) {
   updateMusicButton();
 }
 
+function updateProfileHud() {
+  if (!hud.profileNickname || !hud.profileLevel || !hud.profileCredits) return;
+  hud.profileNickname.textContent = profile.nickname;
+  hud.profileNickname.title = profile.nickname;
+  hud.profileLevel.textContent = String(profile.level);
+  hud.profileCredits.textContent = String(profile.credits);
+}
+
 function saveProfile() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch {
     // The game still works when storage is disabled by the browser.
   }
+  updateProfileHud();
 }
 
 function destroyGame() {
@@ -464,6 +483,11 @@ function showSettings() {
       <div id="settings-notice" class="shop-message">${notice}</div>
       <div class="settings-card">
         <div class="setting">
+          <label for="nickname">Никнейм</label>
+          <input id="nickname" data-setting="nickname" type="text" maxlength="24" autocomplete="nickname" />
+          <span></span>
+        </div>
+        <div class="setting">
           <label for="sensitivity">Чувствительность мыши</label>
           <input id="sensitivity" data-setting="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${profile.sensitivity}" />
           <output data-output="sensitivity">× ${Number(profile.sensitivity).toFixed(1)}</output>
@@ -482,6 +506,8 @@ function showSettings() {
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'settings');
+  const nicknameInput = menuScreen.querySelector('#nickname');
+  if (nicknameInput) nicknameInput.value = profile.nickname;
 }
 
 function showResult(result) {
@@ -558,6 +584,7 @@ function updateHud(data) {
 function startGame(mode) {
   if (!MODES[mode]) return;
   destroyGame();
+  updateProfileHud();
   notice = '';
   currentMode = mode;
   screenName = 'game';
@@ -639,7 +666,15 @@ menuScreen.addEventListener('input', (event) => {
 });
 
 menuScreen.addEventListener('change', (event) => {
-  if (event.target.dataset.setting !== 'fullscreen') return;
+  const setting = event.target.dataset.setting;
+  if (setting === 'nickname') {
+    const nickname = event.target.value.trim().slice(0, 24);
+    profile.nickname = nickname || defaultProfile().nickname;
+    event.target.value = profile.nickname;
+    saveProfile();
+    return;
+  }
+  if (setting !== 'fullscreen') return;
   profile.fullscreen = event.target.checked;
   saveProfile();
   const enable = async () => {

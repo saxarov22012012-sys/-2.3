@@ -192,6 +192,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .setting label { font-size: 17px; }
 .setting output { color: var(--cyan); text-align: right; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+.setting input[type="text"] { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #0b1828; color: white; }
 .check-setting { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .check-setting input { width: 20px; height: 20px; accent-color: var(--cyan); }
 .controls-note { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 22px 0 0; }
@@ -326,6 +327,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   grid-template-columns: 0.8fr 1.2fr 1.3fr 1.4fr;
   width: min(820px, calc(100% - 40px));
   padding: 9px 0;
+  row-gap: 6px;
   overflow: hidden;
 }
 .hud-bottom-item {
@@ -352,6 +354,22 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-ammo-value { color: white; font-size: 26px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
 .hud-stat-value { color: white; font-size: 22px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .hud-score { color: white; font-size: 17px; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
+.hud-bottom-item.hud-profile-item {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px 0;
+  border-left: 0;
+  border-top: 1px solid rgba(130, 180, 215, 0.18);
+}
+.hud-profile-main { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; }
+.hud-profile-nickname { min-width: 0; max-width: 240px; overflow: hidden; color: white; font-size: 15px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.hud-profile-level { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; }
+.hud-profile-level strong { color: var(--cyan); font-size: 14px; }
+.hud-profile-balance { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; }
+.hud-profile-balance strong { color: var(--orange); font-size: 17px; font-variant-numeric: tabular-nums; }
 .hud-message { position: absolute; left: 50%; bottom: 175px; transform: translateX(-50%); width: min(720px, 80%); text-align: center; color: var(--orange); font-size: 19px; font-weight: 650; text-shadow: 0 2px 8px #000; }
 .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: white; font-size: 31px; font-weight: 300; text-shadow: 0 0 4px #000, 0 0 8px #000; }
 .hud-controls { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; color: rgba(188, 207, 225, 0.7); font-size: 11px; text-align: center; }
@@ -441,6 +459,12 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .hud-ammo-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
   .hud-stat-value { font-size: 18px; }
   .hud-score { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+  .hud-bottom-item.hud-profile-item { gap: 8px; padding: 6px 4px 0; }
+  .hud-profile-main { gap: 7px; }
+  .hud-profile-nickname { font-size: 13px; }
+  .hud-profile-level, .hud-profile-balance { font-size: 8px; }
+  .hud-profile-level strong { font-size: 12px; }
+  .hud-profile-balance strong { font-size: 14px; }
   .hud-controls, .lock-hint { display: none; }
   .hud-message { bottom: 130px; font-size: 16px; }
   .scoreboard { padding: 12px; }
