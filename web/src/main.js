@@ -30,6 +30,7 @@ const hud = {
 document.body.classList.toggle('touch-device', isTouchDevice);
 
 const STORAGE_KEY = 'taktika-web-profile-v1';
+const WIN_LEVEL_REWARD = 10000;
 const defaultProfile = () => ({
   nickname: 'Игрок',
   level: 1,
@@ -514,12 +515,14 @@ function showSettings() {
 }
 
 function showResult(result) {
+  const won = result.won;
+  const draw = Boolean(result.draw);
+  const rankReward = won && !draw ? WIN_LEVEL_REWARD : 0;
+  if (rankReward) profile.level += rankReward;
   const reward = result.kills * 100 + (result.won ? 250 : 50);
   profile.credits += reward;
   saveProfile();
   currentMode = result.mode;
-  const won = result.won;
-  const draw = Boolean(result.draw);
   const scoreLabel = result.mode === 'duel' ? 'Счёт дуэли' : result.mode === 'bomb' ? 'Счёт раундов' : 'Счёт команды';
   showMenu(`
     <div class="menu-shell">
@@ -536,6 +539,7 @@ function showResult(result) {
           <div class="stat"><strong>${result.deaths}</strong><span>Смерти</span></div>
           <div class="stat"><strong>+${reward}</strong><span>Кредитов</span></div>
         </div>
+        ${rankReward ? `<div class="reward-note">+${rankReward} к уровню за победу</div>` : ''}
         <div class="result-actions">
           <button class="button primary" data-action="replay">Играть снова</button>
           <button class="button secondary" data-action="menu">В главное меню</button>
