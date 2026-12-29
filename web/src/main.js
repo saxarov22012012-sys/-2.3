@@ -22,6 +22,10 @@ const hud = {
   profileNickname: document.querySelector('#hud-profile-nickname'),
   profileLevel: document.querySelector('#hud-profile-level'),
   profileCredits: document.querySelector('#hud-profile-credits'),
+  teamBlueScore: document.querySelector('#hud-team-blue-score'),
+  teamRedScore: document.querySelector('#hud-team-red-score'),
+  matchTime: document.querySelector('#hud-match-time'),
+  matchCaption: document.querySelector('#hud-match-caption'),
   scoreboard: document.querySelector('#scoreboard'),
   scoreboardSummary: document.querySelector('#scoreboard-summary'),
   scoreboardRows: document.querySelector('#scoreboard-rows'),
@@ -582,6 +586,10 @@ function updateHud(data) {
   hud.weapon.textContent = data.molotovEquipped ? 'Молотов' : data.weapon;
   hud.ammo.textContent = data.molotovEquipped ? `${data.molotovs} шт.` : data.ammo;
   hud.message.textContent = data.message;
+  if (hud.teamBlueScore) hud.teamBlueScore.textContent = String(data.scorePlayer ?? 0);
+  if (hud.teamRedScore) hud.teamRedScore.textContent = String(data.scoreEnemy ?? 0);
+  if (hud.matchTime) hud.matchTime.textContent = data.matchTime || '00:00';
+  if (hud.matchCaption) hud.matchCaption.textContent = data.matchCaption || 'МАТЧ';
   const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard);
   hud.scoreboard.classList.toggle('hidden', !showScoreboard);
   document.body.classList.toggle('scoreboard-open', showScoreboard);

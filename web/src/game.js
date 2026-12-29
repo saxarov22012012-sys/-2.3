@@ -8,6 +8,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 const rand = (min, max) => min + Math.random() * (max - min);
 const distance2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const formatTime = (seconds) => String(Math.max(0, Math.ceil(seconds))).padStart(2, '0');
+const formatClock = (seconds) => {
+  const total = Math.max(0, Math.ceil(seconds));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
 const MOLOTOV = {
   count: 2,
   speed: 11,
@@ -37,6 +41,12 @@ const WALL_HEIGHT = 4.2;
 const WALL_COLOR = 0xa9b6c2;
 const SNOW_COLOR = 0xf2f7fc;
 const CRATE_COLOR = 0x8a6a45;
+const BOT_RADIUS = 0.38;
+const NAV_CELL_SIZE = 1.5;
+const NAV_DIRECTIONS = [
+  [-1, 0], [1, 0], [0, -1], [0, 1],
+  [-1, -1], [-1, 1], [1, -1], [1, 1],
+];
 
 function disposeMaterial(material) {
   const ownedSlots = material.userData?.taktikaOwnedTextureSlots;
@@ -79,6 +89,7 @@ export class ArenaGame {
     this.scene.add(this.world);
     this.worldShootables = [];
     this.obstacles = [];
+    this.navigation = null;
     this.bots = [];
     this.botId = 0;
     this.raycaster = new THREE.Raycaster();
@@ -693,6 +704,7 @@ export class ArenaGame {
         maxZ: position[2] + size[2] / 2,
         height: position[1] + size[1] / 2,
       });
+      this.navigation = null;
     }
     return mesh;
   }
@@ -1034,6 +1046,16 @@ export class ArenaGame {
       target: null,
       avoidanceTimer: 0,
       avoidanceSign: 1,
+      path: null,
+      pathIndex: 0,
+      pathGoal: null,
+      pathTimer: 0,
+      strafeTimer: 0,
+      strafeSign: 1,
+      stuckTimer: 0,
+      sightTimer: 0,
+      hasSight: false,
+      sightTarget: null,
       modelId: 'hero',
       model: null,
       animator: null,
@@ -1687,9 +1709,9 @@ export class ArenaGame {
     const position = bot.group.position;
     const limit = this.playableHalf;
     const nextX = THREE.MathUtils.clamp(position.x + dx, -limit, limit);
-    if (!this.collides(nextX, position.z, 0, 0.35)) position.x = nextX;
+    if (!this.collides(nextX, position.z, 0, BOT_RADIUS)) position.x = nextX;
     const nextZ = THREE.MathUtils.clamp(position.z + dz, -limit, limit);
-    if (!this.collides(position.x, nextZ, 0, 0.35)) position.z = nextZ;
+    if (!this.collides(position.x, nextZ, 0, BOT_RADIUS)) position.z = nextZ;
   }
 
   collides(x, z, y, radius) {
@@ -1710,6 +1732,242 @@ export class ArenaGame {
       }
     }
     return height;
+  }
+
+  createNavigationGrid() {
+    const cellSize = NAV_CELL_SIZE;
+    const columns = Math.floor((this.playableHalf * 2) / cellSize) + 1;
+    const min = -((columns - 1) * cellSize) / 2;
+    const blocked = new Uint8Array(columns * columns);
+    for (let row = 0; row < columns; row += 1) {
+      for (let col = 0; col < columns; col += 1) {
+        const x = min + col * cellSize;
+        const z = min + row * cellSize;
+        blocked[row * columns + col] = this.collides(x, z, 0, BOT_RADIUS) ? 1 : 0;
+      }
+    }
+    return { cellSize, columns, min, blocked, sourceObstacles: this.obstacles };
+  }
+
+  getNavigation() {
+    if (!this.navigation || this.navigation.sourceObstacles !== this.obstacles) {
+      this.navigation = this.createNavigationGrid();
+    }
+    return this.navigation;
+  }
+
+  navigationCell(position) {
+    const navigation = this.getNavigation();
+    return {
+      col: THREE.MathUtils.clamp(Math.round((position.x - navigation.min) / navigation.cellSize), 0, navigation.columns - 1),
+      row: THREE.MathUtils.clamp(Math.round((position.z - navigation.min) / navigation.cellSize), 0, navigation.columns - 1),
+    };
+  }
+
+  nearestNavigationCell(col, row, excluded = null) {
+    const navigation = this.getNavigation();
+    const isOpen = (nextCol, nextRow) => (
+      nextCol >= 0 && nextCol < navigation.columns
+      && nextRow >= 0 && nextRow < navigation.columns
+      && (!excluded || nextCol !== excluded.col || nextRow !== excluded.row)
+      && !navigation.blocked[nextRow * navigation.columns + nextCol]
+    );
+    if (isOpen(col, row)) return { col, row };
+    for (let radius = 1; radius <= 6; radius += 1) {
+      let best = null;
+      let bestDistance = Infinity;
+      for (let offsetRow = -radius; offsetRow <= radius; offsetRow += 1) {
+        for (let offsetCol = -radius; offsetCol <= radius; offsetCol += 1) {
+          if (Math.max(Math.abs(offsetCol), Math.abs(offsetRow)) !== radius) continue;
+          const nextCol = col + offsetCol;
+          const nextRow = row + offsetRow;
+          if (!isOpen(nextCol, nextRow)) continue;
+          const distance = offsetCol * offsetCol + offsetRow * offsetRow;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = { col: nextCol, row: nextRow };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  isNavigationSegmentClear(start, end) {
+    const distance = distance2D(start, end);
+    const steps = Math.max(1, Math.ceil(distance / 0.45));
+    for (let step = 1; step <= steps; step += 1) {
+      const t = step / steps;
+      const x = THREE.MathUtils.lerp(start.x, end.x, t);
+      const z = THREE.MathUtils.lerp(start.z, end.z, t);
+      if (this.collides(x, z, 0, BOT_RADIUS)) return false;
+    }
+    return true;
+  }
+
+  smoothNavigationPath(start, points) {
+    if (points.length < 2) return points;
+    const smoothed = [];
+    let anchor = { x: start.x, z: start.z };
+    let index = 0;
+    while (index < points.length) {
+      let furthest = -1;
+      for (let candidate = points.length - 1; candidate >= index; candidate -= 1) {
+        if (this.isNavigationSegmentClear(anchor, points[candidate])) {
+          furthest = candidate;
+          break;
+        }
+      }
+      if (furthest < 0) return null;
+      smoothed.push(points[furthest]);
+      anchor = points[furthest];
+      index = furthest + 1;
+    }
+    return smoothed;
+  }
+
+  findBotPath(start, goal) {
+    const navigation = this.getNavigation();
+    if (this.isNavigationSegmentClear(start, goal)) return [];
+    const startRaw = this.navigationCell(start);
+    const goalRaw = this.navigationCell(goal);
+    let startCell = this.nearestNavigationCell(startRaw.col, startRaw.row);
+    let goalCell = this.nearestNavigationCell(goalRaw.col, goalRaw.row);
+    if (!startCell || !goalCell) return null;
+    const { columns, cellSize, min, blocked } = navigation;
+    let startIndex = startCell.row * columns + startCell.col;
+    let goalIndex = goalCell.row * columns + goalCell.col;
+    if (startIndex === goalIndex) {
+      // A thin obstacle can fit inside one grid cell. Pick a different open
+      // cell instead of letting the bot walk straight through that obstacle.
+      const alternateGoal = this.nearestNavigationCell(goalRaw.col, goalRaw.row, startCell);
+      const alternateStart = this.nearestNavigationCell(startRaw.col, startRaw.row, goalCell);
+      if (alternateGoal) goalCell = alternateGoal;
+      else if (alternateStart) startCell = alternateStart;
+      else return null;
+      startIndex = startCell.row * columns + startCell.col;
+      goalIndex = goalCell.row * columns + goalCell.col;
+      if (startIndex === goalIndex) return null;
+    }
+    const total = columns * columns;
+    const gScore = new Float32Array(total);
+    const fScore = new Float32Array(total);
+    const cameFrom = new Int32Array(total);
+    const closed = new Uint8Array(total);
+    gScore.fill(Infinity);
+    fScore.fill(Infinity);
+    cameFrom.fill(-1);
+    const heuristic = (index) => {
+      const col = index % columns;
+      const row = Math.floor(index / columns);
+      const dx = Math.abs(col - goalCell.col);
+      const dy = Math.abs(row - goalCell.row);
+      return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+    };
+    const heap = [];
+    const push = (index) => {
+      let position = heap.length;
+      heap.push(index);
+      while (position > 0) {
+        const parent = (position - 1) >> 1;
+        if (fScore[heap[parent]] <= fScore[heap[position]]) break;
+        [heap[parent], heap[position]] = [heap[position], heap[parent]];
+        position = parent;
+      }
+    };
+    const pop = () => {
+      const root = heap[0];
+      const last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let position = 0;
+        while (true) {
+          const left = position * 2 + 1;
+          const right = left + 1;
+          let smallest = position;
+          if (left < heap.length && fScore[heap[left]] < fScore[heap[smallest]]) smallest = left;
+          if (right < heap.length && fScore[heap[right]] < fScore[heap[smallest]]) smallest = right;
+          if (smallest === position) break;
+          [heap[position], heap[smallest]] = [heap[smallest], heap[position]];
+          position = smallest;
+        }
+      }
+      return root;
+    };
+    gScore[startIndex] = 0;
+    fScore[startIndex] = heuristic(startIndex);
+    push(startIndex);
+    let found = false;
+    while (heap.length) {
+      const current = pop();
+      if (closed[current]) continue;
+      if (current === goalIndex) {
+        found = true;
+        break;
+      }
+      closed[current] = 1;
+      const col = current % columns;
+      const row = Math.floor(current / columns);
+      for (const [offsetCol, offsetRow] of NAV_DIRECTIONS) {
+        const nextCol = col + offsetCol;
+        const nextRow = row + offsetRow;
+        if (nextCol < 0 || nextCol >= columns || nextRow < 0 || nextRow >= columns) continue;
+        const neighbor = nextRow * columns + nextCol;
+        if (blocked[neighbor] || closed[neighbor]) continue;
+        if (offsetCol && offsetRow) {
+          const sideA = row * columns + nextCol;
+          const sideB = nextRow * columns + col;
+          if (blocked[sideA] || blocked[sideB]) continue;
+        }
+        const from = { x: min + col * cellSize, z: min + row * cellSize };
+        const to = { x: min + nextCol * cellSize, z: min + nextRow * cellSize };
+        if (!this.isNavigationSegmentClear(from, to)) continue;
+        const step = offsetCol && offsetRow ? Math.SQRT2 : 1;
+        const tentative = gScore[current] + step;
+        if (tentative >= gScore[neighbor]) continue;
+        cameFrom[neighbor] = current;
+        gScore[neighbor] = tentative;
+        fScore[neighbor] = tentative + heuristic(neighbor);
+        push(neighbor);
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    let current = goalIndex;
+    while (current !== startIndex) {
+      cells.push(current);
+      current = cameFrom[current];
+      if (current < 0) return null;
+    }
+    cells.push(startIndex);
+    cells.reverse();
+    const points = cells.map((index) => ({
+      x: min + (index % columns) * cellSize,
+      z: min + Math.floor(index / columns) * cellSize,
+    }));
+    const last = points[points.length - 1];
+    if (!this.collides(goal.x, goal.z, 0, BOT_RADIUS) && distance2D(last, goal) > 0.2) {
+      points.push({ x: goal.x, z: goal.z });
+    }
+    return this.smoothNavigationPath(start, points);
+  }
+
+  hasLineOfSight(bot, target) {
+    if (!this.isTargetValid(target)) return false;
+    const origin = bot.group.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const targetPosition = this.getTargetPosition(target).clone();
+    targetPosition.y += 1;
+    const direction = targetPosition.sub(origin);
+    const distance = direction.length();
+    if (distance < 0.01) return true;
+    direction.normalize();
+    this.raycaster.set(origin, direction);
+    this.raycaster.far = distance;
+    const hits = this.raycaster.intersectObjects(this.getRaycastObjects(true), false);
+    const hit = this.firstValidHit(hits, bot);
+    if (!hit) return false;
+    return target === 'player' ? Boolean(hit.object.userData.player) : hit.object.userData.bot === target;
   }
 
   updateCamera(bob = 0) {
@@ -1750,6 +2008,9 @@ export class ArenaGame {
       if (bot.dead) continue;
       bot.cooldown -= dt;
       bot.think -= dt;
+      bot.pathTimer -= dt;
+      bot.strafeTimer -= dt;
+      bot.sightTimer -= dt;
       bot.avoidanceTimer = Math.max(0, bot.avoidanceTimer - dt);
       if (bot.think <= 0 || !this.isTargetValid(bot.target)) {
         bot.target = this.getTargetForBot(bot);
@@ -1757,6 +2018,9 @@ export class ArenaGame {
       }
       const target = bot.target;
       if (!this.isTargetValid(target)) {
+        bot.path = null;
+        bot.pathGoal = null;
+        bot.pathTimer = 0;
         this.playBotAnimation(bot, 'idle');
         continue;
       }
@@ -1776,23 +2040,108 @@ export class ArenaGame {
       const shouldDefuse = this.mode === 'bomb' && this.playerIsAttacker && this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
       const shouldPlant = this.mode === 'bomb' && !this.playerIsAttacker && !this.bombPlanted && bot.team === 1 && siteDistance < 2.4;
       const shouldUseObjective = shouldDefuse || shouldPlant;
-      let moving = false;
+      if (bot.sightTarget !== target || bot.sightTimer <= 0) {
+        bot.hasSight = targetDistance < 28 && this.hasLineOfSight(bot, target);
+        bot.sightTarget = target;
+        bot.sightTimer = rand(0.12, 0.2);
+      }
+      const hasSight = bot.hasSight && targetDistance < 28;
+      let direction = null;
+      const speed = 3.6;
 
-      if (moveDistance > (enemyObjective ? 1.4 : 6) && !shouldUseObjective) {
-        const direction = movePosition.clone().sub(bot.group.position);
-        direction.y = 0;
-        direction.normalize();
-        if (bot.avoidanceTimer > 0) {
-          direction.set(-direction.z, 0, direction.x).multiplyScalar(bot.avoidanceSign);
+      if (!shouldUseObjective && !enemyObjective && hasSight && targetDistance < 18) {
+        // Strafe in combat and keep a useful firing distance instead of
+        // standing still or running directly into the target.
+        if (bot.strafeTimer <= 0) {
+          bot.strafeSign *= -1;
+          bot.strafeTimer = rand(0.7, 1.4);
         }
+        const toTarget = targetPosition.clone().sub(bot.group.position);
+        toTarget.y = 0;
+        if (toTarget.lengthSq() > 0.001) {
+          toTarget.normalize();
+          const strafe = new THREE.Vector3(-toTarget.z, 0, toTarget.x).multiplyScalar(bot.strafeSign);
+          const radial = targetDistance < 6 ? -0.8 : targetDistance > 13 ? 0.65 : 0;
+          direction = strafe.multiplyScalar(0.9).add(toTarget.multiplyScalar(radial));
+        }
+      } else if (!shouldUseObjective) {
+        const goalChanged = !bot.pathGoal || distance2D(bot.pathGoal, movePosition) > 1.5;
+        if (goalChanged || bot.pathTimer <= 0) {
+          bot.path = this.findBotPath(bot.group.position, movePosition);
+          bot.pathIndex = 0;
+          bot.pathGoal = movePosition.clone();
+          bot.pathTimer = rand(0.7, 1.1);
+        }
+        while (bot.path && bot.pathIndex < bot.path.length && distance2D(bot.group.position, bot.path[bot.pathIndex]) < 0.55) {
+          const nextPoint = bot.path[bot.pathIndex + 1];
+          if (nextPoint && !this.isNavigationSegmentClear(bot.group.position, nextPoint)) {
+            bot.path = null;
+            bot.pathGoal = null;
+            bot.pathTimer = 0;
+            break;
+          }
+          bot.pathIndex += 1;
+        }
+        const stopDistance = enemyObjective ? 1.4 : hasSight ? 6 : 0.8;
+        let pathTarget = null;
+        if (bot.path?.length) {
+          pathTarget = bot.path[bot.pathIndex] || null;
+          if (!pathTarget && this.isNavigationSegmentClear(bot.group.position, movePosition)) pathTarget = movePosition;
+        } else if (this.isNavigationSegmentClear(bot.group.position, movePosition)) {
+          // An empty path means that the direct route was clear when planned.
+          pathTarget = movePosition;
+        } else if (bot.path) {
+          bot.path = null;
+          bot.pathGoal = null;
+          bot.pathTimer = 0;
+        }
+        if (!pathTarget && bot.path && moveDistance > stopDistance) {
+          bot.path = null;
+          bot.pathGoal = null;
+          bot.pathTimer = 0;
+        }
+        if (pathTarget && moveDistance > stopDistance) {
+          direction = new THREE.Vector3(pathTarget.x, 0, pathTarget.z).sub(bot.group.position);
+          direction.y = 0;
+          if (direction.lengthSq() > 0.001) direction.normalize();
+        }
+      }
+
+      let moving = false;
+      if (direction && direction.lengthSq() > 0.001) {
+        if (bot.avoidanceTimer > 0) {
+          const side = new THREE.Vector3(-direction.z, 0, direction.x).multiplyScalar(bot.avoidanceSign);
+          direction.lerp(side, 0.7).normalize();
+        }
+        // A small separation force prevents bots from stacking on one point.
+        for (const other of this.bots) {
+          if (other === bot || other.dead) continue;
+          const away = bot.group.position.clone().sub(other.group.position);
+          away.y = 0;
+          const distance = away.length();
+          if (distance > 0.001 && distance < 1) {
+            direction.add(away.normalize().multiplyScalar((1 - distance) * 1.4));
+          }
+        }
+        if (direction.lengthSq() > 0.001) direction.normalize();
         const oldX = bot.group.position.x;
         const oldZ = bot.group.position.z;
-        this.moveBot(bot, direction.x * 3.1 * dt, direction.z * 3.1 * dt);
+        this.moveBot(bot, direction.x * speed * dt, direction.z * speed * dt);
         const moved = Math.hypot(bot.group.position.x - oldX, bot.group.position.z - oldZ);
         moving = moved > 0.0001;
-        if (moved < 0.0001 && bot.avoidanceTimer <= 0) {
-          bot.avoidanceTimer = 0.65;
-          bot.avoidanceSign *= -1;
+        if (moving) {
+          bot.stuckTimer = 0;
+        } else {
+          bot.stuckTimer += dt;
+          if (bot.stuckTimer > 0.3) {
+            bot.path = null;
+            bot.pathGoal = null;
+            bot.pathTimer = 0;
+            bot.strafeSign *= -1;
+            bot.avoidanceTimer = 0.45;
+            bot.avoidanceSign *= -1;
+            bot.stuckTimer = 0;
+          }
         }
       }
 
@@ -1800,7 +2149,7 @@ export class ArenaGame {
       const look = targetPosition.clone().sub(bot.group.position);
       look.y = 0;
       if (look.lengthSq() > 0.01) bot.group.rotation.y = Math.atan2(-look.x, -look.z);
-      if (targetDistance < 24 && bot.cooldown <= 0 && !shouldUseObjective) {
+      if (targetDistance < 24 && bot.cooldown <= 0 && !shouldUseObjective && hasSight) {
         this.botFire(bot, target);
         bot.cooldown = rand(0.65, 1.1);
       }
@@ -1933,8 +2282,22 @@ export class ArenaGame {
     this.showMessage('Возрождение!', 1.5);
   }
 
+  resetBotNavigation(bot) {
+    bot.path = null;
+    bot.pathIndex = 0;
+    bot.pathGoal = null;
+    bot.pathTimer = 0;
+    bot.strafeTimer = 0;
+    bot.strafeSign = 1;
+    bot.stuckTimer = 0;
+    bot.sightTimer = 0;
+    bot.hasSight = false;
+    bot.sightTarget = null;
+  }
+
   respawnBot(bot) {
     if (!this.running || !bot.dead) return;
+    this.resetBotNavigation(bot);
     bot.dead = false;
     bot.health = 100;
     bot.deathTimer = 0;
@@ -2023,6 +2386,7 @@ export class ArenaGame {
     this.resetWeapon();
 
     for (const bot of this.bots) {
+      this.resetBotNavigation(bot);
       bot.dead = false;
       bot.health = 100;
       bot.deathTimer = 0;
@@ -2360,6 +2724,12 @@ export class ArenaGame {
       objective = 'Каждое убийство даёт следующее оружие.';
       score = `ЭТАП ${this.armsStage + 1} / ${ARMS_SEQUENCE.length}`;
     }
+    const matchTime = this.mode === 'bomb' && !this.roundActive
+      ? this.roundTransitionTimer
+      : this.mode === 'bomb' && this.bombPlanted ? this.bombTimer : this.timeLeft;
+    const matchCaption = this.mode === 'bomb'
+      ? (this.roundActive ? `РАУНД ${this.roundNumber}/${this.totalRounds}` : 'СЛЕДУЮЩИЙ РАУНД')
+      : this.mode === 'arms' ? `ЭТАП ${this.armsStage + 1}/${ARMS_SEQUENCE.length}` : `ДО ${this.mode === 'duel' ? MODES.duel.scoreToWin : 20}`;
     const weapon = WEAPONS[this.currentWeapon];
     return {
       mode: `${this.mapName} · ${MODES[this.mode].name}`,
@@ -2376,6 +2746,8 @@ export class ArenaGame {
       deaths: this.deaths,
       scorePlayer: this.scorePlayer,
       scoreEnemy: this.scoreEnemy,
+      matchTime: formatClock(matchTime),
+      matchCaption,
       roundNumber: this.roundNumber,
       totalRounds: this.totalRounds,
       roundActive: this.roundActive,
