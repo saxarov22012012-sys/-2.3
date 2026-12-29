@@ -37,6 +37,9 @@ const RECOIL = {
   rifle: { pitch: 0.055, yaw: 0.010, distance: 0.110, tilt: 0.16 },
 };
 const MAP_HALF = 32;
+const MAP_SCALE = 1.25;
+const MAP_WORLD_HALF = MAP_HALF * MAP_SCALE;
+const mapPosition = (x, y, z) => new THREE.Vector3(x * MAP_SCALE, y, z * MAP_SCALE);
 const WALL_HEIGHT = 4.2;
 const WALL_COLOR = 0xa9b6c2;
 const SNOW_COLOR = 0xf2f7fc;
@@ -85,8 +88,12 @@ export class ArenaGame {
     this.renderer.domElement.tabIndex = 0;
     this.container.appendChild(this.renderer.domElement);
 
+    this.mapScale = MAP_SCALE;
     this.world = new THREE.Group();
     this.scene.add(this.world);
+    this.mapWorld = new THREE.Group();
+    this.mapWorld.scale.set(this.mapScale, 1, this.mapScale);
+    this.world.add(this.mapWorld);
     this.worldShootables = [];
     this.obstacles = [];
     this.navigation = null;
@@ -97,8 +104,8 @@ export class ArenaGame {
     this.listeners = [];
     this.keys = Object.create(null);
 
-    this.playableHalf = MAP_HALF - 0.6;
-    this.playerSpawn = new THREE.Vector3(0, 0, 26);
+    this.playableHalf = MAP_WORLD_HALF - 0.6;
+    this.playerSpawn = mapPosition(0, 0, 26);
     this.player = {
       position: this.playerSpawn.clone(),
       yaw: 0,
@@ -110,10 +117,14 @@ export class ArenaGame {
     };
     this.playerRespawnTimer = 0;
     this.mapName = 'Dust 2';
-    this.bombSites = [
+    this.bombSiteLayout = [
       { id: 'A', position: new THREE.Vector3(-18, 0, -18) },
       { id: 'B', position: new THREE.Vector3(18, 0, -18) },
     ];
+    this.bombSites = this.bombSiteLayout.map((site) => ({
+      id: site.id,
+      position: mapPosition(site.position.x, site.position.y, site.position.z),
+    }));
     this.bombSite = this.bombSites[0].position;
     this.bombSiteId = 'A';
     this.playerIsAttacker = true;
@@ -329,20 +340,21 @@ export class ArenaGame {
     // passages, crate cover, snow drifts and falling snow.
     this.scene.background.set(0xc3d4e2);
     this.scene.fog.color.set(0xd7e3ee);
-    this.scene.fog.near = 42;
-    this.scene.fog.far = 135;
+    this.scene.fog.near = 42 * MAP_SCALE;
+    this.scene.fog.far = 135 * MAP_SCALE;
     const hemisphere = new THREE.HemisphereLight(0xeaf4ff, 0x93a3b3, 2.1);
     this.scene.add(hemisphere);
     const sun = new THREE.DirectionalLight(0xfff2df, 2.3);
-    sun.position.set(-30, 46, 22);
+    sun.position.set(-30 * MAP_SCALE, 46, 22 * MAP_SCALE);
     sun.castShadow = !this.touchDevice;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -38;
-    sun.shadow.camera.right = 38;
-    sun.shadow.camera.top = 38;
-    sun.shadow.camera.bottom = -38;
+    const shadowExtent = MAP_WORLD_HALF + 8;
+    sun.shadow.camera.left = -shadowExtent;
+    sun.shadow.camera.right = shadowExtent;
+    sun.shadow.camera.top = shadowExtent;
+    sun.shadow.camera.bottom = -shadowExtent;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 150;
+    sun.shadow.camera.far = 150 * MAP_SCALE;
     sun.shadow.bias = -0.0006;
     this.scene.add(sun);
 
@@ -354,7 +366,7 @@ export class ArenaGame {
     outerSnow.rotation.x = -Math.PI / 2;
     outerSnow.position.y = -0.12;
     outerSnow.receiveShadow = true;
-    this.world.add(outerSnow);
+    this.mapWorld.add(outerSnow);
 
     const floor = this.addBox([MAP_HALF * 2, 0.2, MAP_HALF * 2], [0, -0.1, 0], 0xeef4fa, false, true);
     floor.material.map = this.makeSnowTexture();
@@ -401,7 +413,7 @@ export class ArenaGame {
     );
     midRing.rotation.x = -Math.PI / 2;
     midRing.position.set(0, 0.075, 14);
-    this.world.add(midRing);
+    this.mapWorld.add(midRing);
     this.makeGroundLabel('MID', new THREE.Vector3(0, 0.09, 14), '#e8f2ff', 2.4);
 
     // BIG BUILDINGS: a northern warehouse and a southern barracks with wide
@@ -423,7 +435,7 @@ export class ArenaGame {
     ];
     for (const [x, y, z, size] of crates) this.addCrate([x, y, z], [size, size, size]);
 
-    for (const site of this.bombSites) {
+    for (const site of this.bombSiteLayout) {
       const color = site.id === 'A' ? 0xf27a1a : 0xf2c14e;
       const [x, , z] = site.position.toArray();
       this.addBox([5.5, 0.04, 5.5], [x, 0.03, z], color, false, false);
@@ -453,7 +465,7 @@ export class ArenaGame {
       const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), driftMaterial);
       drift.position.set(x, -0.05, z);
       drift.scale.set(scaleX, 0.32, scaleZ);
-      this.world.add(drift);
+      this.mapWorld.add(drift);
     }
 
     // Distant snowy hills and pine trees beyond the playable perimeter.
@@ -462,7 +474,7 @@ export class ArenaGame {
       const hill = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 8), hillMaterial);
       hill.position.set(x, -1.2, z);
       hill.scale.set(scale, 0.5, scale);
-      this.world.add(hill);
+      this.mapWorld.add(hill);
     }
     const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 });
     const needlesMaterial = new THREE.MeshStandardMaterial({ color: 0x2f5d4a, roughness: 1 });
@@ -486,7 +498,7 @@ export class ArenaGame {
       tree.add(trunk, needles, snowCone);
       tree.position.set(x, 0, z);
       tree.scale.setScalar(scale);
-      this.world.add(tree);
+      this.mapWorld.add(tree);
     }
 
     this.createSnowfall();
@@ -521,7 +533,7 @@ export class ArenaGame {
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(14, 14);
+    texture.repeat.set(14 * MAP_SCALE, 14 * MAP_SCALE);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
@@ -610,13 +622,14 @@ export class ArenaGame {
 
   createSnowfall() {
     const count = 2400;
+    const range = MAP_WORLD_HALF + 4;
     const positions = new Float32Array(count * 3);
     const speeds = new Float32Array(count);
     const phases = new Float32Array(count);
     for (let index = 0; index < count; index += 1) {
-      positions[index * 3] = rand(-34, 34);
+      positions[index * 3] = rand(-range, range);
       positions[index * 3 + 1] = rand(0, 24);
-      positions[index * 3 + 2] = rand(-34, 34);
+      positions[index * 3 + 2] = rand(-range, range);
       speeds[index] = rand(1.2, 2.8);
       phases[index] = rand(0, Math.PI * 2);
     }
@@ -646,14 +659,14 @@ export class ArenaGame {
     const points = new THREE.Points(geometry, material);
     points.frustumCulled = false;
     this.scene.add(points);
-    this.snowfall = { points, positions, speeds, phases, count };
+    this.snowfall = { points, positions, speeds, phases, count, range };
     this.snowTime = 0;
   }
 
   updateSnowfall(dt) {
     if (!this.snowfall) return;
     this.snowTime += dt;
-    const { points, positions, speeds, phases, count } = this.snowfall;
+    const { points, positions, speeds, phases, count, range } = this.snowfall;
     const center = this.player.position;
     for (let index = 0; index < count; index += 1) {
       const offset = index * 3;
@@ -662,14 +675,14 @@ export class ArenaGame {
       positions[offset + 2] += Math.cos(this.snowTime * 0.6 + phases[index]) * dt * 0.4;
       if (positions[offset + 1] < 0) {
         positions[offset + 1] = rand(20, 24);
-        positions[offset] = center.x + rand(-32, 32);
-        positions[offset + 2] = center.z + rand(-32, 32);
+        positions[offset] = center.x + rand(-range + 2, range - 2);
+        positions[offset + 2] = center.z + rand(-range + 2, range - 2);
       }
       // Keep the snow volume centred on the player so it never runs out.
-      if (positions[offset] - center.x > 34) positions[offset] -= 68;
-      else if (positions[offset] - center.x < -34) positions[offset] += 68;
-      if (positions[offset + 2] - center.z > 34) positions[offset + 2] -= 68;
-      else if (positions[offset + 2] - center.z < -34) positions[offset + 2] += 68;
+      if (positions[offset] - center.x > range) positions[offset] -= range * 2;
+      else if (positions[offset] - center.x < -range) positions[offset] += range * 2;
+      if (positions[offset + 2] - center.z > range) positions[offset + 2] -= range * 2;
+      else if (positions[offset + 2] - center.z < -range) positions[offset + 2] += range * 2;
     }
     points.geometry.attributes.position.needsUpdate = true;
   }
@@ -694,14 +707,18 @@ export class ArenaGame {
     mesh.position.set(...position);
     mesh.castShadow = solid;
     mesh.receiveShadow = true;
-    this.world.add(mesh);
+    this.mapWorld.add(mesh);
     if (shootable) this.worldShootables.push(mesh);
     if (solid) {
+      const centerX = position[0] * this.mapScale;
+      const centerZ = position[2] * this.mapScale;
+      const halfWidth = size[0] * this.mapScale / 2;
+      const halfDepth = size[2] * this.mapScale / 2;
       this.obstacles.push({
-        minX: position[0] - size[0] / 2,
-        maxX: position[0] + size[0] / 2,
-        minZ: position[2] - size[2] / 2,
-        maxZ: position[2] + size[2] / 2,
+        minX: centerX - halfWidth,
+        maxX: centerX + halfWidth,
+        minZ: centerZ - halfDepth,
+        maxZ: centerZ + halfDepth,
         height: position[1] + size[1] / 2,
       });
       this.navigation = null;
@@ -743,7 +760,7 @@ export class ArenaGame {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.copy(position);
     mesh.renderOrder = 2;
-    this.world.add(mesh);
+    this.mapWorld.add(mesh);
     return mesh;
   }
 
@@ -763,7 +780,7 @@ export class ArenaGame {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
-    sprite.position.copy(position);
+    sprite.position.set(position.x * this.mapScale, position.y, position.z * this.mapScale);
     sprite.scale.set(scale, scale / 4, 1);
     sprite.renderOrder = 10;
     this.world.add(sprite);
@@ -1010,16 +1027,16 @@ export class ArenaGame {
 
   spawnBots() {
     if (this.mode === 'duel') {
-      this.spawnBot(1, new THREE.Vector3(0, 0, -26));
+      this.spawnBot(1, mapPosition(0, 0, -26));
       return;
     }
     if (this.mode !== 'arms') {
-      this.spawnBot(0, new THREE.Vector3(-6, 0, 27));
-      this.spawnBot(0, new THREE.Vector3(6, 0, 27));
+      this.spawnBot(0, mapPosition(-6, 0, 27));
+      this.spawnBot(0, mapPosition(6, 0, 27));
     }
-    this.spawnBot(1, new THREE.Vector3(-12, 0, -26));
-    this.spawnBot(1, new THREE.Vector3(0, 0, -27));
-    this.spawnBot(1, new THREE.Vector3(12, 0, -26));
+    this.spawnBot(1, mapPosition(-12, 0, -26));
+    this.spawnBot(1, mapPosition(0, 0, -27));
+    this.spawnBot(1, mapPosition(12, 0, -26));
   }
 
   spawnBot(team, position) {
