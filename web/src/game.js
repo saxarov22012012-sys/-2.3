@@ -32,36 +32,126 @@ const SHOT_SOUNDS = {
     duration: 0.14,
     startFrequency: 190,
     endFrequency: 65,
-    wave: 'sawtooth',
+    wave: 'triangle',
     volume: 0.20,
     noiseFrequency: 1100,
     noiseVolume: 0.80,
     filterType: 'bandpass',
     filterQ: 0.7,
+    effectDuration: 0.32,
+    crackVolume: 0.42,
+    clickDelay: 0.045,
+    clickFrequency: 2100,
+    clickVolume: 0.10,
+    reflections: [0.045, 0.09, 0.15],
+    reflectionVolume: 0.08,
+    tailVolume: 0.10,
+    tailDecay: 15,
   },
   smg: {
     duration: 0.075,
     startFrequency: 260,
     endFrequency: 110,
-    wave: 'square',
+    wave: 'triangle',
     volume: 0.12,
     noiseFrequency: 1800,
     noiseVolume: 0.65,
     filterType: 'bandpass',
     filterQ: 0.9,
+    effectDuration: 0.24,
+    crackVolume: 0.32,
+    clickDelay: 0.035,
+    clickFrequency: 2600,
+    clickVolume: 0.07,
+    reflections: [0.035, 0.07, 0.12],
+    reflectionVolume: 0.05,
+    tailVolume: 0.06,
+    tailDecay: 20,
   },
   rifle: {
     duration: 0.22,
     startFrequency: 125,
     endFrequency: 42,
-    wave: 'sawtooth',
+    wave: 'sine',
     volume: 0.24,
     noiseFrequency: 750,
     noiseVolume: 1.0,
     filterType: 'lowpass',
     filterQ: 0.8,
+    effectDuration: 0.65,
+    crackVolume: 0.55,
+    clickDelay: 0.055,
+    clickFrequency: 1700,
+    clickVolume: 0.12,
+    reflections: [0.055, 0.11, 0.19, 0.29],
+    reflectionVolume: 0.13,
+    tailVolume: 0.18,
+    tailDecay: 9,
   },
 };
+
+// A gunshot is more than a tone plus white noise. The blast layer supplies the
+// body, while the effects layer adds a high-frequency crack, bolt/action click,
+// early reflections and a short room tail. All randomness is seeded so a shot
+// remains deterministic without calling Math.random() in the game loop.
+function createShotSoundBuffer(context, profile, weaponId, layer, sequence) {
+  const sampleRate = context.sampleRate || 44100;
+  const duration = layer === 'effects'
+    ? profile.effectDuration
+    : Math.max(0.08, profile.duration * 1.35);
+  const frameCount = Math.max(1, Math.floor(sampleRate * duration));
+  const buffer = context.createBuffer(1, frameCount, sampleRate);
+  const samples = buffer.getChannelData(0);
+  const weaponSeed = weaponId === 'rifle' ? 0x51f15e : weaponId === 'smg' ? 0x2c1b3d : 0x71a4c3;
+  let seed = (weaponSeed ^ Math.imul(sequence + 1, 0x9e3779b9) ^ (layer === 'effects' ? 0x6d2b79f5 : 0)) >>> 0;
+  let low = 0;
+  let previous = 0;
+  const smoothing = 1 - Math.exp(-2 * Math.PI * profile.noiseFrequency / sampleRate);
+  const reflections = profile.reflections || [];
+
+  for (let index = 0; index < samples.length; index += 1) {
+    const time = index / sampleRate;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const white = (seed / 4294967296) * 2 - 1;
+    const high = white - previous;
+    previous = white;
+    low += (white - low) * smoothing;
+    let sample = 0;
+
+    if (layer === 'blast') {
+      const attack = Math.min(1, time / 0.001);
+      const body = Math.exp(-time * 42) + Math.exp(-time * 10) * 0.12;
+      sample = (low * 0.85 + high * 0.15) * body * attack;
+    } else {
+      const attack = Math.min(1, time / 0.0005);
+      sample = high * Math.exp(-time * 180) * attack * profile.crackVolume;
+
+      if (time >= profile.clickDelay) {
+        const clickTime = time - profile.clickDelay;
+        const clickAttack = Math.min(1, clickTime / 0.0004);
+        const clickEnvelope = Math.exp(-clickTime * 260) * clickAttack;
+        const metallic = Math.sin(clickTime * Math.PI * 2 * profile.clickFrequency);
+        sample += (high * 0.65 + metallic * 0.35) * clickEnvelope * profile.clickVolume;
+      }
+
+      for (let reflection = 0; reflection < reflections.length; reflection += 1) {
+        const delay = reflections[reflection];
+        if (time < delay) continue;
+        const reflectedTime = time - delay;
+        const envelope = Math.exp(-reflectedTime * 42) * Math.min(1, reflectedTime / 0.002);
+        sample += low * envelope * profile.reflectionVolume / (reflection + 1);
+      }
+
+      const tailAttack = Math.min(1, time / 0.008);
+      sample += low * Math.exp(-time * profile.tailDecay) * tailAttack * profile.tailVolume;
+    }
+
+    samples[index] = Math.max(-1, Math.min(1, sample));
+  }
+
+  return { buffer, duration };
+}
+
 const WEAPON_VIEWS = {
   pistol: { x: 0.32, y: -0.28, z: -0.90, scale: 0.62, yaw: 0.32 },
   smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
@@ -238,6 +328,8 @@ export class ArenaGame {
 
     this.audioContext = null;
     this.masterGain = null;
+    this.shotSoundSequence = 0;
+    this.shotSoundBuffers = new Map();
     this.characterModels = new CharacterModelLibrary();
     this.characterModelLoads = 0;
     this.characterModelErrors = 0;
@@ -3126,6 +3218,7 @@ export class ArenaGame {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return null;
       this.audioContext = new AudioContextClass();
+      this.shotSoundBuffers?.clear();
       this.masterGain = this.audioContext.createGain();
       this.masterGain.gain.value = this.volume;
       this.masterGain.connect(this.audioContext.destination);
@@ -3187,7 +3280,8 @@ export class ArenaGame {
   playShotSound(weaponId, isBot = false) {
     const context = this.ensureAudio();
     if (!context || !this.masterGain) return;
-    const profile = SHOT_SOUNDS[weaponId] || SHOT_SOUNDS.pistol;
+    const soundWeapon = SHOT_SOUNDS[weaponId] ? weaponId : 'pistol';
+    const profile = SHOT_SOUNDS[soundWeapon];
     const now = context.currentTime;
     const volume = profile.volume * (isBot ? 0.65 : 1);
     const oscillator = context.createOscillator();
@@ -3202,20 +3296,22 @@ export class ArenaGame {
     oscillator.start(now);
     oscillator.stop(now + profile.duration + 0.02);
 
-    const noiseDuration = Math.max(0.04, profile.duration * 0.85);
+    const sequence = this.shotSoundSequence || 0;
+    this.shotSoundSequence = sequence + 1;
+    const variation = sequence % 2;
     const sampleRate = context.sampleRate || 44100;
-    const frameCount = Math.max(1, Math.floor(sampleRate * noiseDuration));
-    const buffer = context.createBuffer(1, frameCount, sampleRate);
-    const samples = buffer.getChannelData(0);
-    let seed = weaponId === 'rifle' ? 0x51f15e : weaponId === 'smg' ? 0x2c1b3d : 0x71a4c3;
-    for (let index = 0; index < samples.length; index += 1) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const random = (seed / 4294967296) * 2 - 1;
-      const decay = 1 - index / samples.length;
-      samples[index] = random * decay * decay;
-    }
+    const bufferCache = this.shotSoundBuffers || (this.shotSoundBuffers = new Map());
+    const getBuffer = (layer) => {
+      const key = `${soundWeapon}:${layer}:${sampleRate}:${variation}`;
+      if (!bufferCache.has(key)) {
+        bufferCache.set(key, createShotSoundBuffer(context, profile, soundWeapon, layer, variation));
+      }
+      return bufferCache.get(key);
+    };
+    const blast = getBuffer('blast');
+    const noiseDuration = blast.duration;
     const noise = context.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = blast.buffer;
     const filter = context.createBiquadFilter();
     filter.type = profile.filterType;
     filter.frequency.setValueAtTime(profile.noiseFrequency, now);
@@ -3228,6 +3324,18 @@ export class ArenaGame {
     noiseGain.connect(this.masterGain);
     noise.start(now);
     noise.stop(now + noiseDuration + 0.02);
+
+    // The unfiltered transient layer keeps the initial crack sharp; the
+    // filtered blast supplies weight, and the effects layer adds reflections.
+    const effects = getBuffer('effects');
+    const effectsSource = context.createBufferSource();
+    effectsSource.buffer = effects.buffer;
+    const effectsGain = context.createGain();
+    effectsGain.gain.setValueAtTime(volume * 0.85, now);
+    effectsSource.connect(effectsGain);
+    effectsGain.connect(this.masterGain);
+    effectsSource.start(now);
+    effectsSource.stop(now + effects.duration + 0.02);
   }
 
   destroy() {
@@ -3253,6 +3361,7 @@ export class ArenaGame {
     });
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.shotSoundBuffers?.clear();
     if (this.audioContext) this.audioContext.close().catch(() => {});
   }
 }
