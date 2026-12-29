@@ -72,6 +72,29 @@ export const MODES = {
 export const ARMS_SEQUENCE = ['pistol', 'smg', 'rifle'];
 export const WEAPON_ORDER = ['pistol', 'smg', 'rifle'];
 
+export const DEFAULT_TEAM_NAMES = Object.freeze({
+  blue: 'Спецназ',
+  red: 'Террористы',
+});
+
+export function normalizeTeamNames(value) {
+  const source = value && typeof value === 'object' ? value : {};
+  const normalize = (name, fallback) => (
+    typeof name === 'string' && name.trim()
+      ? name.trim().replace(/\s+/g, ' ').slice(0, 24)
+      : fallback
+  );
+  return {
+    blue: normalize(source.blue, DEFAULT_TEAM_NAMES.blue),
+    red: normalize(source.red, DEFAULT_TEAM_NAMES.red),
+  };
+}
+
+export function getTeamName(team, names = DEFAULT_TEAM_NAMES) {
+  const normalized = normalizeTeamNames(names);
+  return team === 0 ? normalized.blue : normalized.red;
+}
+
 export const SKINS = {
   'pistol-standard': {
     id: 'pistol-standard', name: 'Стандарт', weapon: 'pistol', rarity: 'common', rarityName: 'Базовый',

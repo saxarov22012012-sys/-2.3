@@ -1,6 +1,14 @@
 import './style.css';
 import { ArenaGame } from './game.js';
-import { CASE_DEFINITIONS, MODES, SKINS, WEAPONS, WEAPON_ORDER } from './data.js';
+import {
+  CASE_DEFINITIONS,
+  DEFAULT_TEAM_NAMES,
+  MODES,
+  SKINS,
+  WEAPONS,
+  WEAPON_ORDER,
+  normalizeTeamNames,
+} from './data.js';
 import { isTouchDevice, setupTouchControls } from './touchControls.js';
 import backgroundMusicUrl from './assets/audio/winter.opus?url';
 
@@ -27,6 +35,8 @@ const hud = {
   profileCredits: document.querySelector('#hud-profile-credits'),
   teamBlueScore: document.querySelector('#hud-team-blue-score'),
   teamRedScore: document.querySelector('#hud-team-red-score'),
+  teamBlueName: document.querySelector('#hud-team-blue-name'),
+  teamRedName: document.querySelector('#hud-team-red-name'),
   matchTime: document.querySelector('#hud-match-time'),
   matchCaption: document.querySelector('#hud-match-caption'),
   scoreboard: document.querySelector('#scoreboard'),
@@ -49,6 +59,7 @@ const defaultProfile = () => ({
   selectedWeapon: 'pistol',
   skins: ['pistol-standard'],
   selectedSkins: { pistol: 'pistol-standard' },
+  teamNames: { ...DEFAULT_TEAM_NAMES },
   sensitivity: 1,
   volume: 0.7,
   fullscreen: false,
@@ -85,6 +96,7 @@ function loadProfile() {
       selectedWeapon: uniqueOwned.includes(saved.selectedWeapon) ? saved.selectedWeapon : 'pistol',
       skins: uniqueSkins,
       selectedSkins,
+      teamNames: normalizeTeamNames(saved.teamNames),
       sensitivity: Math.min(2.5, Math.max(0.3, Number(saved.sensitivity) || 1)),
       volume: Math.min(1, Math.max(0, Number.isFinite(Number(saved.volume)) ? Number(saved.volume) : 0.7)),
       fullscreen: Boolean(saved.fullscreen),
@@ -508,6 +520,16 @@ function showSettings() {
           <input id="nickname" data-setting="nickname" type="text" maxlength="24" autocomplete="nickname" />
           <span></span>
         </div>
+        <div class="setting team-name-setting">
+          <label for="team-blue-name">Название синей команды</label>
+          <input id="team-blue-name" data-setting="team-blue" type="text" maxlength="24" autocomplete="off" value="${escapeHtml(profile.teamNames.blue)}" />
+          <span class="team-name-hint team-name-blue">СИНИЕ</span>
+        </div>
+        <div class="setting team-name-setting">
+          <label for="team-red-name">Название красной команды</label>
+          <input id="team-red-name" data-setting="team-red" type="text" maxlength="24" autocomplete="off" value="${escapeHtml(profile.teamNames.red)}" />
+          <span class="team-name-hint team-name-red">КРАСНЫЕ</span>
+        </div>
         <div class="setting">
           <label for="sensitivity">Чувствительность мыши</label>
           <input id="sensitivity" data-setting="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${profile.sensitivity}" />
@@ -523,7 +545,7 @@ function showSettings() {
           <label class="check-setting"><input data-setting="fullscreen" type="checkbox" ${profile.fullscreen ? 'checked' : ''} /> Включить</label>
           <span></span>
         </div>
-        <p class="controls-note">Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P / Esc — пауза с таблицей игроков.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
+        <p class="controls-note">Названия команд появятся в HUD, таблице счёта и результате матча. По умолчанию красные — Террористы, синие — Спецназ.<br />Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P / Esc — пауза с таблицей игроков.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'settings');
@@ -625,6 +647,10 @@ function showResult(result) {
       <div class="result-card">
         <h2 class="${draw ? 'draw' : won ? 'win' : 'loss'}">${draw ? 'НИЧЬЯ' : won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</h2>
         <div class="result-mode">${scoreLabel}: ${result.scorePlayer} : ${result.scoreEnemy}</div>
+        <div class="result-team-names">
+          <span class="team-name-blue">${escapeHtml(result.teamNames?.blue || profile.teamNames.blue)}</span>
+          <span class="team-name-red">${escapeHtml(result.teamNames?.red || profile.teamNames.red)}</span>
+        </div>
         <div class="result-stats">
           <div class="stat"><strong>${result.kills}</strong><span>Убийства</span></div>
           <div class="stat"><strong>${result.deaths}</strong><span>Смерти</span></div>
@@ -646,7 +672,9 @@ function renderScoreboardRows(tbody, data) {
     tableRow.className = `${row.isPlayer ? 'is-player ' : ''}team-${row.team}`;
     const values = [
       row.name,
-      row.team === 0 ? 'Синие' : 'Красные',
+      row.team === 0
+        ? (data.teamNames?.blue || profile.teamNames.blue)
+        : (data.teamNames?.red || profile.teamNames.red),
       row.kills,
       row.deaths,
       row.alive ? `${row.health} HP` : '—',
@@ -682,6 +710,9 @@ function updateHud(data) {
   hud.message.textContent = data.message;
   if (hud.teamBlueScore) hud.teamBlueScore.textContent = String(data.scorePlayer ?? 0);
   if (hud.teamRedScore) hud.teamRedScore.textContent = String(data.scoreEnemy ?? 0);
+  const teamNames = data.teamNames || profile.teamNames;
+  if (hud.teamBlueName) hud.teamBlueName.textContent = teamNames.blue;
+  if (hud.teamRedName) hud.teamRedName.textContent = teamNames.red;
   if (hud.matchTime) hud.matchTime.textContent = data.matchTime || '00:00';
   if (hud.matchCaption) hud.matchCaption.textContent = data.matchCaption || 'МАТЧ';
   const showScoreboard = Boolean(data.scoreboardVisible && data.scoreboard && !data.paused);
@@ -734,6 +765,7 @@ async function startGame(mode) {
       weapon: profile.selectedWeapon,
       ownedWeapons: profile.ownedWeapons,
       selectedSkins: profile.selectedSkins,
+      teamNames: profile.teamNames,
       sensitivity: profile.sensitivity,
       volume: profile.volume,
       touchDevice: isTouchDevice,
@@ -802,6 +834,12 @@ menuScreen.addEventListener('input', (event) => {
     return;
   }
   const setting = event.target.dataset.setting;
+  if (setting === 'team-blue' || setting === 'team-red') {
+    const key = setting === 'team-blue' ? 'blue' : 'red';
+    profile.teamNames = normalizeTeamNames({ ...profile.teamNames, [key]: event.target.value });
+    saveProfile();
+    return;
+  }
   if (setting === 'sensitivity') {
     profile.sensitivity = Number(event.target.value);
     const output = menuScreen.querySelector('[data-output="sensitivity"]');
@@ -819,6 +857,13 @@ menuScreen.addEventListener('input', (event) => {
 
 menuScreen.addEventListener('change', (event) => {
   const setting = event.target.dataset.setting;
+  if (setting === 'team-blue' || setting === 'team-red') {
+    const key = setting === 'team-blue' ? 'blue' : 'red';
+    profile.teamNames = normalizeTeamNames({ ...profile.teamNames, [key]: event.target.value });
+    event.target.value = profile.teamNames[key];
+    saveProfile();
+    return;
+  }
   if (setting === 'nickname') {
     const nickname = event.target.value.trim().slice(0, 24);
     profile.nickname = nickname || defaultProfile().nickname;
