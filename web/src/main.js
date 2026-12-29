@@ -113,6 +113,7 @@ updateProfileHud();
 let activeGame = null;
 let loadingSequence = 0;
 let currentMode = '';
+let pendingMode = '';
 let screenName = 'menu';
 let shopMessage = '';
 let caseMessage = '';
@@ -285,11 +286,13 @@ function mainMenuTemplate() {
 
 function showMainMenu() {
   currentMode = '';
+  pendingMode = '';
   notice = '';
   showMenu(mainMenuTemplate(), 'menu');
 }
 
 function showModes() {
+  pendingMode = '';
   const cards = Object.entries(MODES).map(([id, mode], index) => `
     <article class="mode-card">
       <div>
@@ -298,35 +301,52 @@ function showModes() {
       </div>
       <p>${mode.description}</p>
     </article>`).join('');
-  const teamChoice = (team) => {
-    const selected = profile.selectedTeam === team;
-    const blue = team === 0;
-    return `
-      <button type="button" class="team-choice ${blue ? 'team-choice-blue' : 'team-choice-red'} ${selected ? 'selected' : ''}"
-        data-action="select-team" data-team="${team}" aria-pressed="${selected}">
-        <span class="team-choice-dot" aria-hidden="true"></span>
-        <span class="team-choice-copy">
-          <strong>${escapeHtml(blue ? profile.teamNames.blue : profile.teamNames.red)}</strong>
-          <small>${blue ? 'Синие' : 'Красные'} · играть за эту команду</small>
-        </span>
-        <span class="team-choice-check" aria-hidden="true">${selected ? '✓' : ''}</span>
-      </button>`;
-  };
   showMenu(`
     <div class="menu-shell">
       <div class="topline"></div>
       <div class="page-header">
         <div class="eyebrow">Counter Strike 2.33 / ВЫБОР МАТЧА</div>
-        <h1>ВЫБЕРИ РЕЖИМ И КОМАНДУ</h1>
-        <p>Выбор стороны применяется ко всем режимам.</p>
+        <h1>ВЫБЕРИ РЕЖИМ</h1>
+        <p>После выбора режима укажите, за какую команду вы хотите играть.</p>
       </div>
-      <section class="team-select-card" aria-label="Выбор команды">
-        <div class="eyebrow">ВАША КОМАНДА</div>
-        <div class="team-choice-grid">${teamChoice(0)}${teamChoice(1)}</div>
-      </section>
       <div class="mode-list">${cards}</div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'modes');
+}
+
+function showTeamSelection(mode) {
+  if (!MODES[mode]) return;
+  pendingMode = mode;
+  const modeData = MODES[mode];
+  const teamChoice = (team) => {
+    const selected = profile.selectedTeam === team;
+    const blue = team === 0;
+    return `
+      <button type="button" class="team-choice ${blue ? 'team-choice-blue' : 'team-choice-red'} ${selected ? 'selected' : ''}"
+        data-action="select-team" data-mode="${mode}" data-team="${team}" aria-pressed="${selected}">
+        <span class="team-choice-dot" aria-hidden="true"></span>
+        <span class="team-choice-copy">
+          <strong>${escapeHtml(blue ? profile.teamNames.blue : profile.teamNames.red)}</strong>
+          <small>${blue ? 'Синие' : 'Красные'} · войти за эту команду</small>
+        </span>
+        <span class="team-choice-check" aria-hidden="true">${selected ? '✓' : ''}</span>
+      </button>`;
+  };
+  showMenu(`
+    <div class="menu-shell team-selection-shell">
+      <div class="topline"></div>
+      <div class="page-header">
+        <div class="eyebrow">Counter Strike 2.33 / ${escapeHtml(modeData.name)}</div>
+        <h1>ЗА КОМАНДУ?</h1>
+        <p>${escapeHtml(modeData.name)} · выберите сторону, чтобы начать матч.</p>
+      </div>
+      <section class="team-select-card" aria-label="Выбор команды перед матчем">
+        <div class="eyebrow">ВОЙТИ ЗА КОМАНДУ</div>
+        <div class="team-choice-grid">${teamChoice(0)}${teamChoice(1)}</div>
+        <p class="team-selection-hint">Нажатие на команду сразу запустит матч. Выбор сохранится в профиле.</p>
+      </section>
+      <button class="button secondary back-button" data-action="play">← К режимам</button>
+    </div>`, 'team-selection');
 }
 
 function showShop() {
@@ -764,6 +784,7 @@ function updateHud(data) {
 
 async function startGame(mode) {
   if (!MODES[mode]) return;
+  pendingMode = '';
   destroyGame();
   updateProfileHud();
   notice = '';
@@ -853,17 +874,26 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'settings') { notice = ''; showSettings(); }
   else if (action === 'admin') showAdmin();
   else if (action === 'select-team') {
+    const mode = button.dataset.mode || pendingMode;
     profile.selectedTeam = Number(button.dataset.team) === 1 ? 1 : 0;
     saveProfile();
-    showModes();
+    if (MODES[mode]) {
+      pendingMode = '';
+      startGame(mode);
+    } else {
+      showModes();
+    }
   }
   else if (action === 'menu') showMainMenu();
-  else if (action === 'start') startGame(button.dataset.mode);
+  else if (action === 'start') {
+    const mode = button.dataset.mode || pendingMode;
+    if (MODES[mode]) showTeamSelection(mode);
+  }
   else if (action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
   else if (action === 'equip-weapon') equipWeapon(button.dataset.weapon);
   else if (action === 'equip-skin') equipSkin(button.dataset.skin);
   else if (action === 'open-case') openCase(button.dataset.case);
-  else if (action === 'replay') startGame(currentMode);
+  else if (action === 'replay' && MODES[currentMode]) showTeamSelection(currentMode);
 });
 
 menuScreen.addEventListener('submit', (event) => {

@@ -186,6 +186,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .team-choice-copy small { color: var(--muted); font-size: 12px; }
 .team-choice-check { margin-left: auto; color: var(--cyan); font-size: 20px; font-weight: 800; }
 .team-choice-red .team-choice-check { color: #ff9a91; }
+.team-selection-hint { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .mode-list { display: grid; gap: 16px; max-width: 1000px; }
 .mode-card { display: grid; grid-template-columns: 310px 1fr; gap: 26px; align-items: center; padding: 22px 24px; }
 .mode-card .button { min-height: 64px; font-size: 20px; }
