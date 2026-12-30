@@ -128,6 +128,8 @@ let adminMessage = '';
 let adminMessageType = 'success';
 let adminBalanceMessage = '';
 let adminBalanceMessageType = 'success';
+let adminLevelMessage = '';
+let adminLevelMessageType = 'success';
 let notice = '';
 const backgroundMusic = new Audio(backgroundMusicUrl);
 backgroundMusic.loop = true;
@@ -884,15 +886,20 @@ function showSettings() {
 }
 
 function setAdminMessage(message, type = 'success', target = 'weapon') {
-  const isBalance = target === 'balance';
-  if (isBalance) {
+  if (target === 'balance') {
     adminBalanceMessage = message;
     adminBalanceMessageType = type;
+  } else if (target === 'level') {
+    adminLevelMessage = message;
+    adminLevelMessageType = type;
   } else {
     adminMessage = message;
     adminMessageType = type;
   }
-  const element = menuScreen.querySelector(isBalance ? '#admin-balance-message' : '#admin-message');
+  const selector = target === 'balance'
+    ? '#admin-balance-message'
+    : target === 'level' ? '#admin-level-message' : '#admin-message';
+  const element = menuScreen.querySelector(selector);
   if (element) {
     element.textContent = message;
     element.className = `admin-message ${type}`;
@@ -1053,6 +1060,22 @@ function showAdmin() {
           <div id="admin-balance-message" class="admin-message ${adminBalanceMessageType} ${adminBalanceMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminBalanceMessage)}</div>
           <div class="admin-note">Баланс выдаётся тому же локальному профилю, который сохранён в этом браузере.</div>
         </section>
+        <section class="admin-card admin-level-card" aria-label="Выдача уровня">
+          <div class="admin-card-heading">
+            <span class="admin-badge">LOCAL ADMIN</span>
+            <h2>Выдать уровень</h2>
+            <p>Добавьте уровни сохранённому профилю. Текущий уровень виден в сводке выше.</p>
+          </div>
+          <form id="admin-level-form" class="admin-form" novalidate>
+            <label for="admin-level-nickname">Никнейм игрока</label>
+            <input id="admin-level-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
+            <label for="admin-level-amount">Количество уровней</label>
+            <input id="admin-level-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="1" required />
+            <button class="button primary admin-level-grant-button" type="submit">Выдать уровень</button>
+          </form>
+          <div id="admin-level-message" class="admin-message ${adminLevelMessageType} ${adminLevelMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminLevelMessage)}</div>
+          <div class="admin-note">Уровень прибавится к тому же локальному профилю, который сохранён в этом браузере.</div>
+        </section>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'admin');
@@ -1113,6 +1136,35 @@ function grantBalanceFromAdmin() {
   saveProfile();
   updateAdminProfileSummary();
   setAdminMessage(`Баланс ника ${profile.nickname} пополнен на ${amount} кр. Текущий баланс: ${profile.credits} кр.`, 'success', 'balance');
+}
+
+function grantLevelFromAdmin() {
+  const form = menuScreen.querySelector('#admin-level-form');
+  if (!form) return;
+  const nickname = normalizeAdminNickname(form.elements.nickname.value);
+  const amount = Number(form.elements.amount.value);
+  if (!nickname) {
+    setAdminMessage('Введите никнейм игрока.', 'error', 'level');
+    return;
+  }
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    setAdminMessage('Укажите положительное целое число уровней.', 'error', 'level');
+    return;
+  }
+  if (!isAdminProfileNickname(nickname)) {
+    setAdminMessage(`Профиль «${nickname}» не найден на этом устройстве.`, 'error', 'level');
+    return;
+  }
+  const nextLevel = profile.level + amount;
+  if (!Number.isSafeInteger(nextLevel)) {
+    setAdminMessage('Количество уровней слишком большое. Введите меньшее значение.', 'error', 'level');
+    return;
+  }
+
+  profile.level = nextLevel;
+  saveProfile();
+  updateAdminProfileSummary();
+  setAdminMessage(`Уровень ника ${profile.nickname} повышен на ${amount}. Текущий уровень: ${profile.level}.`, 'success', 'level');
 }
 
 function getTeamScores(data) {
@@ -1368,6 +1420,11 @@ menuScreen.addEventListener('submit', async (event) => {
   if (event.target.id === 'admin-balance-form') {
     event.preventDefault();
     grantBalanceFromAdmin();
+    return;
+  }
+  if (event.target.id === 'admin-level-form') {
+    event.preventDefault();
+    grantLevelFromAdmin();
   }
 });
 
@@ -1384,6 +1441,11 @@ menuScreen.addEventListener('input', (event) => {
   if (event.target.closest?.('#admin-balance-form')) {
     adminBalanceMessage = '';
     menuScreen.querySelector('#admin-balance-message')?.classList.add('hidden');
+    return;
+  }
+  if (event.target.closest?.('#admin-level-form')) {
+    adminLevelMessage = '';
+    menuScreen.querySelector('#admin-level-message')?.classList.add('hidden');
     return;
   }
   const setting = event.target.dataset.setting;
