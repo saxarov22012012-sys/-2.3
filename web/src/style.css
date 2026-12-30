@@ -134,9 +134,6 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .info-card { padding: 28px 30px; }
 .info-card h2, .mode-card h2, .settings-card h2 { margin: 0 0 20px; font-size: 18px; letter-spacing: 0.08em; color: var(--cyan); }
-.info-list { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; }
-.info-list li { display: flex; gap: 12px; color: #d5e2f1; line-height: 1.4; }
-.info-list li::before { content: "◆"; color: var(--cyan); font-size: 11px; padding-top: 5px; }
 .info-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; color: var(--muted); font-size: 14px; line-height: 1.55; }
 .menu-profile { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
 .menu-profile-heading { color: var(--cyan); font-size: 12px; letter-spacing: 0.12em; font-weight: 800; }
@@ -168,13 +165,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .menu-showcase-stats strong { color: #edf4ff; font-size: 18px; letter-spacing: 0; }
 .menu-showcase .menu-profile { margin-top: 20px; margin-bottom: 16px; padding-bottom: 14px; }
 .menu-showcase .menu-profile-nickname { font-size: 20px; }
-.menu-info-details { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.menu-info-details summary { display: flex; align-items: center; justify-content: space-between; color: var(--cyan); cursor: pointer; font-size: 12px; font-weight: 800; letter-spacing: .1em; list-style: none; }
-.menu-info-details summary::-webkit-details-marker { display: none; }
-.menu-info-details summary::after { content: "+"; color: var(--card-color); font-size: 20px; font-weight: 400; line-height: 1; }
-.menu-info-details[open] summary::after { content: "−"; }
-.menu-info-details .info-list { gap: 10px; margin-top: 14px; }
-.menu-info-details .info-list li { font-size: 12px; }
 .menu-showcase .info-note { margin-top: 16px; padding-top: 14px; font-size: 12px; }
 @keyframes menu-grid-move { to { background-position: 0 30px, 30px 0; } }
 @keyframes menu-orbit-spin { from { transform: translate(-50%, -50%) rotateX(62deg) rotateZ(0deg); } to { transform: translate(-50%, -50%) rotateX(62deg) rotateZ(360deg); } }

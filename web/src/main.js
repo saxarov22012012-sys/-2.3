@@ -402,17 +402,6 @@ function mainMenuTemplate() {
               <span>БАЛАНС <strong>${profile.credits}</strong> кр.</span>
             </div>
           </div>
-          <details class="menu-info-details">
-            <summary>ЧТО ВНУТРИ</summary>
-            <ul class="info-list">
-              <li>Закладка бомбы — заложи и защити.</li>
-              <li>Командный бой — сражайся с ботами.</li>
-              <li>Дуэль — один на один с одним ботом.</li>
-              <li>Гонка вооружения — три этапа оружия.</li>
-              <li>Карта Dust 2 в снегу: коридоры, большие здания и зоны A и B.</li>
-              <li>Инвентарь скинов и открываемые кейсы.</li>
-            </ul>
-          </details>
           <div class="info-note">Браузерная 3D-версия с локальным профилем.<br />Для игры нужна клавиатура и мышь.</div>
         </aside>
       </div>
