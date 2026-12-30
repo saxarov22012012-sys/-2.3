@@ -574,25 +574,26 @@ export class ArenaGame {
     // Snow-covered Dust 2 expanded into a residential district. The original
     // lanes remain in the centre; apartment blocks and streets fill the larger
     // outer ring without changing the established spawn and bomb-site layout.
-    this.scene.background.set(0xc3d4e2);
-    this.scene.fog.color.set(0xd7e3ee);
-    this.scene.fog.near = 48 * MAP_SCALE;
-    this.scene.fog.far = 175 * MAP_SCALE;
-    const hemisphere = new THREE.HemisphereLight(0xeaf4ff, 0x93a3b3, 2.1);
+    this.scene.background.set(0x050b18);
+    this.scene.fog.color.set(0x101c30);
+    this.scene.fog.near = 56 * MAP_SCALE;
+    this.scene.fog.far = 190 * MAP_SCALE;
+    this.createNightSky();
+    const hemisphere = new THREE.HemisphereLight(0x91add8, 0x26364a, 1.45);
     this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xfff2df, 2.3);
-    sun.position.set(-30 * MAP_SCALE, 46, 22 * MAP_SCALE);
-    sun.castShadow = !this.touchDevice;
-    sun.shadow.mapSize.set(1024, 1024);
+    const moonLight = new THREE.DirectionalLight(0xbcd4ff, 1.65);
+    moonLight.position.set(-30 * MAP_SCALE, 46, -22 * MAP_SCALE);
+    moonLight.castShadow = !this.touchDevice;
+    moonLight.shadow.mapSize.set(1024, 1024);
     const shadowExtent = MAP_WORLD_HALF + 8;
-    sun.shadow.camera.left = -shadowExtent;
-    sun.shadow.camera.right = shadowExtent;
-    sun.shadow.camera.top = shadowExtent;
-    sun.shadow.camera.bottom = -shadowExtent;
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 150 * MAP_SCALE;
-    sun.shadow.bias = -0.0006;
-    this.scene.add(sun);
+    moonLight.shadow.camera.left = -shadowExtent;
+    moonLight.shadow.camera.right = shadowExtent;
+    moonLight.shadow.camera.top = shadowExtent;
+    moonLight.shadow.camera.bottom = -shadowExtent;
+    moonLight.shadow.camera.near = 1;
+    moonLight.shadow.camera.far = 150 * MAP_SCALE;
+    moonLight.shadow.bias = -0.0006;
+    this.scene.add(moonLight);
 
     // A wide snow field around the arena keeps the winter landscape grounded.
     const outerSnow = new THREE.Mesh(
@@ -995,10 +996,13 @@ export class ArenaGame {
     else addDoorZ(centerX, z2, 1);
 
     for (const [detailColor, items] of batches) {
+      const isGlass = detailColor === glassColor;
       const material = new THREE.MeshStandardMaterial({
         color: detailColor,
-        roughness: detailColor === glassColor ? 0.28 : 0.82,
-        metalness: detailColor === glassColor ? 0.18 : detailColor === railColor ? 0.24 : 0.02,
+        roughness: isGlass ? 0.28 : 0.82,
+        metalness: isGlass ? 0.18 : detailColor === railColor ? 0.24 : 0.02,
+        emissive: isGlass ? 0xd98b3c : 0x000000,
+        emissiveIntensity: isGlass ? 0.85 : 0,
       });
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, items.length);
       const matrix = new THREE.Matrix4();
@@ -1066,17 +1070,123 @@ export class ArenaGame {
     }
   }
 
+  createNightSky() {
+    // The sky dome follows the player horizontally, like a skybox, while the
+    // procedural stars and moon stay fixed relative to the viewing direction.
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 1024;
+    skyCanvas.height = 512;
+    const skyContext = skyCanvas.getContext('2d');
+    const gradient = skyContext.createLinearGradient(0, 0, 0, skyCanvas.height);
+    gradient.addColorStop(0, '#02040d');
+    gradient.addColorStop(0.48, '#071329');
+    gradient.addColorStop(0.76, '#172a44');
+    gradient.addColorStop(1, '#31465c');
+    skyContext.fillStyle = gradient;
+    skyContext.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
+
+    let seed = 73;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let index = 0; index < 520; index += 1) {
+      const x = random() * skyCanvas.width;
+      const y = random() * skyCanvas.height * 0.78;
+      const radius = random() * 1.15 + 0.35;
+      const alpha = random() * 0.65 + 0.25;
+      skyContext.fillStyle = `rgba(220, 234, 255, ${alpha})`;
+      skyContext.beginPath();
+      skyContext.arc(x, y, radius, 0, Math.PI * 2);
+      skyContext.fill();
+      if (index % 37 === 0) {
+        skyContext.strokeStyle = `rgba(220, 234, 255, ${alpha * 0.45})`;
+        skyContext.lineWidth = 0.7;
+        skyContext.beginPath();
+        skyContext.moveTo(x - 4, y);
+        skyContext.lineTo(x + 4, y);
+        skyContext.moveTo(x, y - 4);
+        skyContext.lineTo(x, y + 4);
+        skyContext.stroke();
+      }
+    }
+    const skyTexture = new THREE.CanvasTexture(skyCanvas);
+    skyTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const sky = new THREE.Group();
+    sky.name = 'night-sky';
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(170, 32, 16),
+      new THREE.MeshBasicMaterial({
+        map: skyTexture,
+        side: THREE.BackSide,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    dome.name = 'night-sky-dome';
+    dome.renderOrder = -1000;
+    dome.frustumCulled = false;
+    sky.add(dome);
+
+    const moonCanvas = document.createElement('canvas');
+    moonCanvas.width = 256;
+    moonCanvas.height = 256;
+    const moonContext = moonCanvas.getContext('2d');
+    const halo = moonContext.createRadialGradient(128, 128, 42, 128, 128, 126);
+    halo.addColorStop(0, 'rgba(190, 215, 255, 0.24)');
+    halo.addColorStop(0.45, 'rgba(160, 194, 240, 0.10)');
+    halo.addColorStop(1, 'rgba(140, 180, 235, 0)');
+    moonContext.fillStyle = halo;
+    moonContext.fillRect(0, 0, 256, 256);
+    const moonGradient = moonContext.createRadialGradient(105, 100, 8, 128, 128, 58);
+    moonGradient.addColorStop(0, '#fffde8');
+    moonGradient.addColorStop(0.65, '#e4edff');
+    moonGradient.addColorStop(1, '#a9bdd8');
+    moonContext.fillStyle = moonGradient;
+    moonContext.beginPath();
+    moonContext.arc(128, 128, 52, 0, Math.PI * 2);
+    moonContext.fill();
+    moonContext.fillStyle = 'rgba(105, 130, 165, 0.13)';
+    for (const [x, y, radius] of [[108, 112, 10], [145, 105, 7], [143, 148, 12], [105, 153, 6]]) {
+      moonContext.beginPath();
+      moonContext.arc(x, y, radius, 0, Math.PI * 2);
+      moonContext.fill();
+    }
+    const moonTexture = new THREE.CanvasTexture(moonCanvas);
+    moonTexture.colorSpace = THREE.SRGBColorSpace;
+    const moon = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: moonTexture,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      toneMapped: false,
+    }));
+    moon.name = 'night-moon';
+    moon.position.set(-52, 64, -120);
+    moon.scale.set(16, 16, 1);
+    moon.renderOrder = -999;
+    sky.add(moon);
+
+    sky.position.set(this.player.position.x, 0, this.player.position.z);
+    this.scene.add(sky);
+    this.nightSky = sky;
+  }
+
   createSnowfall() {
-    const count = 2400;
-    const range = MAP_WORLD_HALF + 4;
+    const count = this.touchDevice ? 1600 : 3200;
+    const range = MAP_WORLD_HALF + 6;
     const positions = new Float32Array(count * 3);
     const speeds = new Float32Array(count);
     const phases = new Float32Array(count);
     for (let index = 0; index < count; index += 1) {
-      positions[index * 3] = rand(-range, range);
-      positions[index * 3 + 1] = rand(0, 24);
-      positions[index * 3 + 2] = rand(-range, range);
-      speeds[index] = rand(1.2, 2.8);
+      positions[index * 3] = this.player.position.x + rand(-range, range);
+      positions[index * 3 + 1] = rand(0.4, 26);
+      positions[index * 3 + 2] = this.player.position.z + rand(-range, range);
+      speeds[index] = rand(1.4, 3.2);
       phases[index] = rand(0, Math.PI * 2);
     }
     const geometry = new THREE.BufferGeometry();
@@ -1095,14 +1205,16 @@ export class ArenaGame {
     const flakeTexture = new THREE.CanvasTexture(flakeCanvas);
     flakeTexture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 0.34,
+      color: 0xf4f8ff,
+      size: this.touchDevice ? 0.34 : 0.42,
       map: flakeTexture,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.96,
       depthWrite: false,
+      sizeAttenuation: true,
     });
     const points = new THREE.Points(geometry, material);
+    points.name = 'animated-snowfall';
     points.frustumCulled = false;
     this.scene.add(points);
     this.snowfall = { points, positions, speeds, phases, count, range };
@@ -1114,13 +1226,14 @@ export class ArenaGame {
     this.snowTime += dt;
     const { points, positions, speeds, phases, count, range } = this.snowfall;
     const center = this.player.position;
+    const wind = 0.35 + Math.sin(this.snowTime * 0.22) * 0.45;
     for (let index = 0; index < count; index += 1) {
       const offset = index * 3;
       positions[offset + 1] -= speeds[index] * dt;
-      positions[offset] += Math.sin(this.snowTime * 0.8 + phases[index]) * dt * 0.6;
-      positions[offset + 2] += Math.cos(this.snowTime * 0.6 + phases[index]) * dt * 0.4;
-      if (positions[offset + 1] < 0) {
-        positions[offset + 1] = rand(20, 24);
+      positions[offset] += (wind + Math.sin(this.snowTime * 0.9 + phases[index]) * 0.38) * dt;
+      positions[offset + 2] += (0.18 + Math.cos(this.snowTime * 0.7 + phases[index]) * 0.24) * dt;
+      if (positions[offset + 1] < 0.05) {
+        positions[offset + 1] = rand(22, 26);
         positions[offset] = center.x + rand(-range + 2, range - 2);
         positions[offset + 2] = center.z + rand(-range + 2, range - 2);
       }
@@ -3563,6 +3676,10 @@ export class ArenaGame {
     if (this.destroyed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.running && !this.paused) this.update(dt);
+    if (this.nightSky) {
+      this.nightSky.position.x = this.camera.position.x;
+      this.nightSky.position.z = this.camera.position.z;
+    }
     // Snow and molotov flames keep animating even while the match is paused.
     this.updateSnowfall(dt);
     this.updateMolotovFlames(dt);
