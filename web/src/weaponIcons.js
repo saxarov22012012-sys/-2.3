@@ -23,6 +23,11 @@ const ICON_PATHS = {
     <path d="M83 25h55v5H83zM83 34h55v5H83z" fill="#0b1728"/>
     <path d="M105 43h28v7h-28z"/>
   `,
+  molotov: `
+    <path d="M67 7h26v8H67zM72 15h16v13l10 14v25c0 5-4 8-9 8H71c-5 0-9-3-9-8V42l10-14V15z"/>
+    <path d="M72 39h16v20H72z" fill="#0b1728" opacity=".55"/>
+    <path d="M91 12c8-9 17-6 22 2-9-2-14 1-17 8z" opacity=".8"/>
+  `,
 };
 
 function escapeHtml(value) {

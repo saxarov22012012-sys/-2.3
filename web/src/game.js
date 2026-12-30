@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   ARMS_SEQUENCE,
+  ARSENAL_ORDER,
+  MOLOTOV,
   MODES,
   WEAPONS,
   WEAPON_ORDER,
@@ -13,20 +15,14 @@ import { CharacterAnimator, CharacterModelLibrary } from './characterModels.js';
 import { WeaponModelLibrary } from './weaponModels.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+// Keep the original number-key layout: 4 is the molotov, 5 is the shotgun.
+const SLOT_WEAPON_ORDER = ['pistol', 'smg', 'rifle', 'molotov', 'shotgun'];
 const rand = (min, max) => min + Math.random() * (max - min);
 const distance2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const formatTime = (seconds) => String(Math.max(0, Math.ceil(seconds))).padStart(2, '0');
 const formatClock = (seconds) => {
   const total = Math.max(0, Math.ceil(seconds));
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-};
-const MOLOTOV = {
-  count: 2,
-  speed: 11,
-  lift: 4.2,
-  radius: 2.2,
-  duration: 8,
-  damageTick: 0.5,
 };
 const SHOT_SOUNDS = {
   pistol: {
@@ -321,7 +317,11 @@ export class ArenaGame {
     this.projectiles = [];
     this.firePools = [];
 
-    this.currentWeapon = this.mode === 'arms' ? ARMS_SEQUENCE[0] : this.selectedWeapon;
+    const ownedFirearms = WEAPON_ORDER.filter((weaponId) => this.ownedWeapons.includes(weaponId));
+    const fallbackWeapon = ownedFirearms[0] || 'pistol';
+    this.currentWeapon = this.mode === 'arms'
+      ? ARMS_SEQUENCE[0]
+      : this.selectedWeapon === 'molotov' ? fallbackWeapon : this.selectedWeapon;
     this.armsStage = 0;
     this.ammo = 0;
     this.reserve = 0;
@@ -390,7 +390,7 @@ export class ArenaGame {
     this.buildWorld();
     this.buildPlayer();
     this.spawnBots();
-    this.resetWeapon();
+    this.resetWeapon(this.selectedWeapon === 'molotov' && this.mode !== 'arms');
     this.bindEvents();
     this.resize();
     this.updateCamera();
@@ -1501,8 +1501,8 @@ export class ArenaGame {
     bot.animator.play(name, once);
   }
 
-  resetWeapon() {
-    this.molotovEquipped = false;
+  resetWeapon(molotovEquipped = false) {
+    this.molotovEquipped = molotovEquipped;
     this.resetAim();
     const data = WEAPONS[this.currentWeapon];
     this.ammo = data.magazine;
@@ -1537,16 +1537,30 @@ export class ArenaGame {
     return WEAPON_ORDER.filter((weaponId) => this.ownedWeapons.includes(weaponId) && WEAPONS[weaponId]);
   }
 
+  getSwitchableWeaponIds() {
+    if (this.mode === 'arms') return this.getOwnedWeaponIds();
+    return ARSENAL_ORDER.filter((weaponId) => {
+      if (weaponId === 'molotov') return this.molotovCount > 0 || this.molotovEquipped;
+      return this.ownedWeapons.includes(weaponId);
+    });
+  }
+
+  getSlotWeaponIds() {
+    if (this.mode === 'arms') return this.getOwnedWeaponIds();
+    // Numeric slots stay stable even when the molotov is temporarily empty.
+    return SLOT_WEAPON_ORDER.filter((weaponId) => weaponId === 'molotov' || this.ownedWeapons.includes(weaponId));
+  }
+
   selectWeaponSlot(slot) {
-    const ownedWeapons = this.getOwnedWeaponIds();
+    const ownedWeapons = this.getSlotWeaponIds();
     const slotWeapon = ownedWeapons[slot - 1];
     if (slotWeapon) {
-      this.switchWeapon(slotWeapon);
+      if (slotWeapon === 'molotov') this.toggleMolotov();
+      else this.switchWeapon(slotWeapon);
       return;
     }
-    // Keep the original fixed shortcuts working for profiles with fewer
-    // purchased weapons. Digit4 remains the molotov shortcut until a fourth
-    // owned weapon takes that slot; G is always available as well.
+    // Keep legacy aliases for profiles with fewer purchased weapons.
+    // The slot list above keeps the molotov in slot 4; G is always available.
     const legacyWeapon = { 1: 'pistol', 2: 'smg', 3: 'rifle', 5: 'shotgun' }[slot];
     if (legacyWeapon) this.switchWeapon(legacyWeapon);
     if (slot === 4) this.toggleMolotov();
@@ -1554,18 +1568,10 @@ export class ArenaGame {
 
   cycleWeapon(direction = 1) {
     if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.mode === 'arms') return;
-    const ownedWeapons = this.getOwnedWeaponIds();
+    const ownedWeapons = this.getSwitchableWeaponIds();
     if (!ownedWeapons.length) return;
-    if (ownedWeapons.length === 1) {
-      if (this.molotovEquipped || this.currentWeapon !== ownedWeapons[0]) {
-        this.switchWeapon(ownedWeapons[0]);
-      } else {
-        this.showMessage(`Куплено только: ${WEAPONS[ownedWeapons[0]].name}`, 1.5);
-        this.emitHud();
-      }
-      return;
-    }
-    const currentIndex = ownedWeapons.indexOf(this.currentWeapon);
+    const currentId = this.molotovEquipped ? 'molotov' : this.currentWeapon;
+    const currentIndex = ownedWeapons.indexOf(currentId);
     const step = direction < 0 ? -1 : 1;
     const nextIndex = currentIndex < 0
       ? (step > 0 ? 0 : ownedWeapons.length - 1)
@@ -1575,9 +1581,13 @@ export class ArenaGame {
 
   switchWeapon(weaponId) {
     if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.mode === 'arms') return;
-    if (!this.ownedWeapons.includes(weaponId) || !WEAPONS[weaponId]) return;
+    if (weaponId === 'molotov') {
+      if (!this.molotovEquipped) this.toggleMolotov();
+      return;
+    }
+    if (!WEAPON_ORDER.includes(weaponId) || !this.ownedWeapons.includes(weaponId)) return;
     this.currentWeapon = weaponId;
-    this.resetWeapon();
+    this.resetWeapon(false);
     this.showMessage(WEAPONS[weaponId].name, 1.5);
     this.emitHud();
   }
@@ -3412,7 +3422,8 @@ export class ArenaGame {
       ? (this.roundActive ? `РАУНД ${this.roundNumber}/${this.totalRounds}` : 'СЛЕДУЮЩИЙ РАУНД')
       : this.mode === 'arms' ? `ЭТАП ${this.armsStage + 1}/${ARMS_SEQUENCE.length}` : `ДО ${this.mode === 'duel' ? MODES.duel.scoreToWin : 20}`;
     const weapon = WEAPONS[this.currentWeapon];
-    const ownedWeaponIds = this.mode === 'arms' ? [] : this.getOwnedWeaponIds();
+    const switchableWeaponIds = this.mode === 'arms' ? [] : this.getSwitchableWeaponIds();
+    const slotWeaponIds = this.mode === 'arms' ? [] : this.getSlotWeaponIds();
     return {
       mode: `${this.mapName} · ${MODES[this.mode].name}`,
       teamNames: { ...this.teamNames },
@@ -3423,12 +3434,12 @@ export class ArenaGame {
       alive: this.player.alive,
       weapon: weapon.shortName,
       currentWeapon: this.currentWeapon,
-      weaponSlots: ownedWeaponIds.map((weaponId, index) => ({
+      weaponSlots: slotWeaponIds.map((weaponId, index) => ({
         id: weaponId,
         slot: index + 1,
         name: WEAPONS[weaponId].shortName,
       })),
-      canSwitchWeapon: this.mode !== 'arms' && ownedWeaponIds.length > 1
+      canSwitchWeapon: this.mode !== 'arms' && switchableWeaponIds.length > 1
         && this.roundActive && this.player.alive && !this.paused && !this.scoreboardVisible,
       ammo: this.reloading ? 'ПЕРЕЗАРЯДКА...' : `${this.ammo} / ${this.reserve}`,
       molotovs: this.molotovCount,
