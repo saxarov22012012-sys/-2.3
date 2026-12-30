@@ -55,6 +55,7 @@ const AUTH_STORAGE_KEY = 'taktika-web-auth-v1';
 const AUTH_SESSION_KEY = 'taktika-web-auth-session-v1';
 const AUTH_HASH_ITERATIONS = 100000;
 const WIN_LEVEL_REWARD = 10000;
+const ADMIN_LEVEL_REQUIRED = 1000;
 const defaultProfile = () => ({
   nickname: 'Игрок',
   level: 1,
@@ -113,6 +114,11 @@ function loadProfile() {
 }
 
 let profile = loadProfile();
+
+function canAccessAdmin() {
+  return profile.level >= ADMIN_LEVEL_REQUIRED;
+}
+
 updateProfileHud();
 let activeGame = null;
 let loadingSequence = 0;
@@ -375,7 +381,7 @@ function mainMenuTemplate() {
             <button class="button secondary" data-action="inventory">Инвентарь</button>
             <button class="button secondary" data-action="cases">Кейсы</button>
             <button class="button secondary" data-action="settings">Настройки</button>
-            <button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>
+            ${canAccessAdmin() ? '<button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>' : ''}
           </div>
         </div>
         <aside class="info-card menu-showcase" style="--card-color:${showcaseColor}" aria-label="Holographic arsenal">
@@ -991,6 +997,7 @@ function updateAdminWeaponPreview(weaponId) {
 }
 
 function showAdmin() {
+  if (!canAccessAdmin()) return;
   const selectedWeapon = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
   const weaponOptions = WEAPON_ORDER.map((id) => {
     const weapon = WEAPONS[id];
@@ -1082,6 +1089,7 @@ function showAdmin() {
 }
 
 function grantWeaponFromAdmin() {
+  if (!canAccessAdmin()) return;
   const form = menuScreen.querySelector('#admin-weapon-form');
   if (!form) return;
   const nickname = normalizeAdminNickname(form.elements.nickname.value);
@@ -1110,6 +1118,7 @@ function grantWeaponFromAdmin() {
 }
 
 function grantBalanceFromAdmin() {
+  if (!canAccessAdmin()) return;
   const form = menuScreen.querySelector('#admin-balance-form');
   if (!form) return;
   const nickname = normalizeAdminNickname(form.elements.nickname.value);
@@ -1139,6 +1148,7 @@ function grantBalanceFromAdmin() {
 }
 
 function grantLevelFromAdmin() {
+  if (!canAccessAdmin()) return;
   const form = menuScreen.querySelector('#admin-level-form');
   if (!form) return;
   const nickname = normalizeAdminNickname(form.elements.nickname.value);
@@ -1375,7 +1385,7 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
   else if (action === 'settings') { notice = ''; showSettings(); }
-  else if (action === 'admin') showAdmin();
+  else if (action === 'admin' && canAccessAdmin()) showAdmin();
   else if (action === 'select-team') {
     const mode = button.dataset.mode || pendingMode;
     profile.selectedTeam = Number(button.dataset.team) === 1 ? 1 : 0;
