@@ -1210,6 +1210,7 @@ export class ArenaGame {
     points.frustumCulled = false;
     this.world.add(points);
 
+    const showStart = new Date(2027, 0, 1, 0, 30, 0, 0).getTime();
     this.fireworks = {
       points,
       positions,
@@ -1219,13 +1220,15 @@ export class ArenaGame {
       life,
       cursor: 0,
       burst: 0,
-      spawnTimer: 1.4,
+      // Use the browser's local timezone: 00:30 on 1 January 2027.
+      startAt: showStart,
+      endAt: showStart + 15000,
+      nextBurstAt: showStart,
+      showStarted: false,
       time: 0,
       palette: [0xff5364, 0xffd166, 0x65c9f2, 0x7ee787, 0xb28dff, 0xffffff]
         .map(color => new THREE.Color(color)),
     };
-    // The first burst is placed in the usual north-facing view of team 0.
-    this.spawnFirework(new THREE.Vector3(0, 34, -24));
   }
 
   spawnFirework(center = null) {
@@ -1266,10 +1269,16 @@ export class ArenaGame {
     const fireworks = this.fireworks;
     if (!fireworks) return;
     fireworks.time += dt;
-    fireworks.spawnTimer -= dt;
-    if (fireworks.spawnTimer <= 0) {
-      this.spawnFirework();
-      fireworks.spawnTimer = rand(1.5, 2.8);
+    const now = Date.now();
+    if (now >= fireworks.startAt && now <= fireworks.endAt) {
+      if (!fireworks.showStarted) {
+        fireworks.showStarted = true;
+        fireworks.nextBurstAt = now;
+      }
+      if (now >= fireworks.nextBurstAt) {
+        this.spawnFirework();
+        fireworks.nextBurstAt = now + rand(900, 1600);
+      }
     }
 
     const { positions, colors, baseColors, velocities, life } = fireworks;
