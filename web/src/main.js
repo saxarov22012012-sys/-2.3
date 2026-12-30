@@ -914,54 +914,146 @@ function adminProfileSummaryTemplate() {
 function updateAdminProfileSummary() {
   const summary = menuScreen.querySelector('.admin-profile-summary');
   if (summary) summary.innerHTML = adminProfileSummaryTemplate();
+  const values = {
+    nickname: profile.nickname,
+    credits: profile.credits,
+    level: profile.level,
+    arsenal: profile.ownedWeapons.length,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    menuScreen.querySelectorAll(`[data-admin-stat="${key}"]`).forEach((element) => {
+      element.textContent = value;
+    });
+  }
+  const weaponSelect = menuScreen.querySelector('#admin-weapon');
+  updateAdminWeaponPreview(weaponSelect?.value || profile.selectedWeapon);
+}
+
+function adminWeaponPreviewTemplate(weaponId) {
+  const resolvedId = WEAPONS[weaponId] ? weaponId : 'pistol';
+  const weapon = WEAPONS[resolvedId];
+  const owned = profile.ownedWeapons.includes(resolvedId);
+  return `
+    <section class="admin-weapon-preview" style="--card-color:${weapon.cssColor}" aria-label="Предпросмотр оружия">
+      <div class="admin-weapon-preview-visual menu-showcase-visual" aria-hidden="true">
+        <span class="menu-showcase-grid"></span>
+        <span class="menu-showcase-orbit menu-showcase-orbit-a"></span>
+        <span class="menu-showcase-orbit menu-showcase-orbit-b"></span>
+        <span class="menu-showcase-weapon admin-weapon-preview-icon">${weaponIcon(resolvedId)}</span>
+        <span class="menu-showcase-scan"></span>
+        <span class="menu-showcase-label">ADMIN // SCAN</span>
+        <span class="menu-showcase-model" data-admin-preview="model">${weapon.shortName}</span>
+      </div>
+      <div class="admin-weapon-preview-copy">
+        <div class="eyebrow">WEAPON // PREVIEW</div>
+        <h2 data-admin-preview="name">${weapon.name}</h2>
+        <p data-admin-preview="description">${weapon.description}</p>
+        <div class="menu-showcase-stats">
+          <span>УРОН <strong data-admin-preview="damage">${weapon.damage}</strong></span>
+          <span>ОБОЙМА <strong data-admin-preview="magazine">${weapon.magazine}</strong></span>
+        </div>
+        <div class="admin-preview-status ${owned ? 'is-owned' : ''}" data-admin-preview="status">${owned ? 'В АРСЕНАЛЕ' : 'ДОСТУПНО ДЛЯ ВЫДАЧИ'}</div>
+      </div>
+    </section>`;
+}
+
+function updateAdminWeaponPreview(weaponId) {
+  const preview = menuScreen.querySelector('.admin-weapon-preview');
+  const weapon = WEAPONS[weaponId];
+  if (!preview || !weapon) return;
+  preview.style.setProperty('--card-color', weapon.cssColor);
+  const icon = preview.querySelector('.admin-weapon-preview-icon');
+  if (icon) icon.innerHTML = weaponIcon(weaponId);
+  const fields = {
+    model: weapon.shortName,
+    name: weapon.name,
+    description: weapon.description,
+    damage: weapon.damage,
+    magazine: weapon.magazine,
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    const element = preview.querySelector(`[data-admin-preview="${key}"]`);
+    if (element) element.textContent = value;
+  }
+  const status = preview.querySelector('[data-admin-preview="status"]');
+  if (status) {
+    const owned = profile.ownedWeapons.includes(weaponId);
+    status.textContent = owned ? 'В АРСЕНАЛЕ' : 'ДОСТУПНО ДЛЯ ВЫДАЧИ';
+    status.classList.toggle('is-owned', owned);
+  }
 }
 
 function showAdmin() {
+  const selectedWeapon = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
   const weaponOptions = WEAPON_ORDER.map((id) => {
     const weapon = WEAPONS[id];
-    return `<option value="${id}" ${id === profile.selectedWeapon ? 'selected' : ''}>${escapeHtml(weapon.name)}</option>`;
+    return `<option value="${id}" ${id === selectedWeapon ? 'selected' : ''}>${escapeHtml(weapon.name)}</option>`;
   }).join('');
   showMenu(`
     <div class="menu-shell admin-shell">
       <div class="topline"></div>
-      <div class="page-header">
-        <div class="eyebrow">Counter Strike 2.33 / АДМИН</div>
-        <h1>АДМИН-ПАНЕЛЬ</h1>
-        <p>Выдача оружия и баланса по нику игрока</p>
+      <div class="page-header admin-header">
+        <div>
+          <div class="eyebrow">Counter Strike 2.33 / ADMIN CONSOLE</div>
+          <h1>АДМИН-ПАНЕЛЬ</h1>
+          <p>Управление профилем и арсеналом в одном месте</p>
+        </div>
+        <div class="admin-system-status"><span class="admin-status-dot" aria-hidden="true"></span>LOCAL // ONLINE</div>
       </div>
-      <section class="admin-card" aria-label="Выдача оружия">
-        <div class="admin-card-heading">
-          <span class="admin-badge">LOCAL ADMIN</span>
-          <h2>Выдать оружие</h2>
-          <p>Введите ник сохранённого профиля и выберите оружие.</p>
+      <section class="admin-dashboard" aria-label="Holographic admin dashboard">
+        ${adminWeaponPreviewTemplate(selectedWeapon)}
+        <div class="admin-overview">
+          <div class="admin-overview-heading"><span>PROFILE // SYNC</span><span class="admin-sync-status">SYNCED</span></div>
+          <div class="admin-profile-identity">
+            <span class="admin-profile-avatar" aria-hidden="true">${weaponIcon(selectedWeapon)}</span>
+            <div class="admin-profile-identity-copy">
+              <span class="admin-overview-label">ТЕКУЩИЙ ПРОФИЛЬ</span>
+              <strong data-admin-stat="nickname">${escapeHtml(profile.nickname)}</strong>
+              <small>ЛОКАЛЬНЫЙ АККАУНТ</small>
+            </div>
+          </div>
+          <div class="admin-stat-grid">
+            <div class="admin-stat admin-stat-credits"><span>БАЛАНС</span><strong data-admin-stat="credits">${profile.credits}</strong><small>КРЕДИТОВ</small></div>
+            <div class="admin-stat"><span>УРОВЕНЬ</span><strong data-admin-stat="level">${profile.level}</strong><small>PLAYER</small></div>
+            <div class="admin-stat"><span>АРСЕНАЛ</span><strong data-admin-stat="arsenal">${profile.ownedWeapons.length}</strong><small>ЕДИНИЦ</small></div>
+          </div>
+          <div class="admin-profile-summary">${adminProfileSummaryTemplate()}</div>
         </div>
-        <form id="admin-weapon-form" class="admin-form">
-          <label for="admin-nickname">Никнейм игрока</label>
-          <input id="admin-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
-          <label for="admin-weapon">Оружие</label>
-          <select id="admin-weapon" name="weapon">${weaponOptions}</select>
-          <button class="button primary admin-grant-button" type="submit">Выдать оружие</button>
-        </form>
-        <div id="admin-message" class="admin-message ${adminMessageType} ${adminMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminMessage)}</div>
-        <div class="admin-note">Локальная панель: оружие выдаётся профилю, сохранённому в этом браузере.</div>
       </section>
-      <section class="admin-card admin-balance-card" aria-label="Выдача баланса">
-        <div class="admin-card-heading">
-          <span class="admin-badge">LOCAL ADMIN</span>
-          <h2>Выдать баланс</h2>
-          <p>Укажите ник и количество кредитов. Сумма прибавится к текущему балансу.</p>
-        </div>
-        <form id="admin-balance-form" class="admin-form" novalidate>
-          <label for="admin-balance-nickname">Никнейм игрока</label>
-          <input id="admin-balance-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
-          <label for="admin-balance-amount">Сумма кредитов</label>
-          <input id="admin-balance-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="1000" required />
-          <button class="button primary admin-balance-grant-button" type="submit">Выдать баланс</button>
-        </form>
-        <div id="admin-balance-message" class="admin-message ${adminBalanceMessageType} ${adminBalanceMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminBalanceMessage)}</div>
-        <div class="admin-note">Баланс выдаётся тому же локальному профилю, который сохранён в этом браузере.</div>
-      </section>
-      <div class="admin-profile-summary">${adminProfileSummaryTemplate()}</div>
+      <div class="admin-actions-grid">
+        <section class="admin-card admin-weapon-card" aria-label="Выдача оружия">
+          <div class="admin-card-heading">
+            <span class="admin-badge">LOCAL ADMIN</span>
+            <h2>Выдать оружие</h2>
+            <p>Введите ник сохранённого профиля и выберите оружие.</p>
+          </div>
+          <form id="admin-weapon-form" class="admin-form">
+            <label for="admin-nickname">Никнейм игрока</label>
+            <input id="admin-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
+            <label for="admin-weapon">Оружие</label>
+            <select id="admin-weapon" name="weapon">${weaponOptions}</select>
+            <button class="button primary admin-grant-button" type="submit">Выдать оружие</button>
+          </form>
+          <div id="admin-message" class="admin-message ${adminMessageType} ${adminMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminMessage)}</div>
+          <div class="admin-note">Локальная панель: оружие выдаётся профилю, сохранённому в этом браузере.</div>
+        </section>
+        <section class="admin-card admin-balance-card" aria-label="Выдача баланса">
+          <div class="admin-card-heading">
+            <span class="admin-badge">LOCAL ADMIN</span>
+            <h2>Выдать баланс</h2>
+            <p>Укажите ник и количество кредитов. Сумма прибавится к текущему балансу.</p>
+          </div>
+          <form id="admin-balance-form" class="admin-form" novalidate>
+            <label for="admin-balance-nickname">Никнейм игрока</label>
+            <input id="admin-balance-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
+            <label for="admin-balance-amount">Сумма кредитов</label>
+            <input id="admin-balance-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="1000" required />
+            <button class="button primary admin-balance-grant-button" type="submit">Выдать баланс</button>
+          </form>
+          <div id="admin-balance-message" class="admin-message ${adminBalanceMessageType} ${adminBalanceMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminBalanceMessage)}</div>
+          <div class="admin-note">Баланс выдаётся тому же локальному профилю, который сохранён в этом браузере.</div>
+        </section>
+      </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'admin');
 }
@@ -1317,6 +1409,10 @@ menuScreen.addEventListener('input', (event) => {
 });
 
 menuScreen.addEventListener('change', (event) => {
+  if (event.target.id === 'admin-weapon') {
+    updateAdminWeaponPreview(event.target.value);
+    return;
+  }
   const setting = event.target.dataset.setting;
   if (setting === 'team-blue' || setting === 'team-red') {
     const key = setting === 'team-blue' ? 'blue' : 'red';
