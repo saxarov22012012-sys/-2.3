@@ -125,6 +125,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .menu-button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .menu-actions .button { min-height: 62px; font-size: 21px; text-align: left; padding-left: 24px; }
 .menu-actions .menu-button-grid .button { min-height: 56px; padding: 12px 14px; font-size: 17px; }
+.menu-actions .menu-button-grid .menu-switch-weapon { grid-column: 1 / -1; min-height: 48px; font-size: 15px; }
 .menu-actions .button::after { content: "→"; float: right; opacity: 0.75; }
 .info-card, .mode-card, .settings-card, .result-card {
   background: var(--panel);
@@ -554,6 +555,15 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .hud-label-short { display: none; }
 .hud-health-value { color: var(--green); font-size: 28px; font-weight: 800; line-height: 1.05; margin-top: 3px; }
 .hud-weapon { color: #b7c9da; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-weapon-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hud-weapon-line .hud-weapon { flex: 1; }
+.weapon-switch-button { flex: none; min-height: 24px; padding: 3px 7px; border: 1px solid rgba(85, 199, 237, 0.42); border-radius: 5px; color: var(--cyan); background: rgba(85, 199, 237, 0.10); font-size: 10px; font-weight: 750; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.weapon-switch-button:hover:not(:disabled) { color: #07101d; background: var(--cyan); }
+.weapon-switch-button:disabled { opacity: 0.42; cursor: default; }
+.hud-weapon-slots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.hud-weapon-slot { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; border: 1px solid rgba(130, 180, 215, 0.18); border-radius: 4px; color: #8fa8bd; font-size: 9px; white-space: nowrap; }
+.hud-weapon-slot kbd { padding: 0 3px; color: #d9edf8; background: rgba(255, 255, 255, 0.08); font: inherit; font-weight: 800; }
+.hud-weapon-slot.is-active { color: var(--cyan); border-color: rgba(85, 199, 237, 0.55); background: rgba(85, 199, 237, 0.10); }
 .hud-ammo-value { color: white; font-size: 26px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
 .hud-stat-value { color: white; font-size: 22px; font-weight: 800; line-height: 1.05; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .hud-bottom-item.hud-profile-item {
@@ -595,6 +605,8 @@ body.scoreboard-open .touch-controls { visibility: hidden; }
 .touch-jump { right: 110px; bottom: 110px; }
 .touch-fire { right: 20px; bottom: 110px; width: 76px; height: 76px; border-color: rgba(245, 163, 75, 0.55); background: rgba(245, 163, 75, 0.22); font-size: 14px; }
 .touch-molotov { right: 20px; bottom: 280px; width: 48px; height: 48px; font-size: 14px; }
+.touch-weapon { left: 20px; bottom: 370px; width: 64px; height: 48px; font-size: 22px; }
+body.touch-device .weapon-switch-button, body.touch-device .hud-weapon-slots { display: none; }
 .scoreboard-close { display: none; margin: 16px auto 0; pointer-events: auto; }
 body.touch-device .scoreboard-close { display: block; }
 
@@ -700,6 +712,7 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .topline { height: 64px; margin: -28px -24px 18px; }
   .brand-row { display: block; }
   .version { display: block; margin-top: 18px; }
+  .version > span { display: block; }
   .shop-heading, .inventory-header { flex-direction: column; align-items: flex-start; gap: 12px; }
   .shop-balance { white-space: normal; font-size: 18px; }
   .inventory-balance { text-align: left; white-space: normal; }
@@ -812,6 +825,7 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .touch-jump { right: 92px; bottom: 100px; }
   .touch-fire { right: 16px; bottom: 100px; width: 64px; height: 64px; font-size: 13px; }
   .touch-molotov { right: 152px; bottom: 172px; width: 44px; height: 44px; font-size: 13px; }
+  .touch-weapon { left: 180px; bottom: 172px; width: 56px; height: 44px; font-size: 20px; }
 }
 
 @media (max-width: 360px) {

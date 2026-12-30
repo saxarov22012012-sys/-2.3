@@ -29,6 +29,8 @@ const hud = {
   kills: document.querySelector('#hud-kills'),
   deaths: document.querySelector('#hud-deaths'),
   weapon: document.querySelector('#hud-weapon'),
+  weaponSlots: document.querySelector('#hud-weapon-slots'),
+  weaponSwitch: document.querySelector('#weapon-switch-button'),
   ammo: document.querySelector('#hud-ammo'),
   message: document.querySelector('#hud-message'),
   profileNickname: document.querySelector('#hud-profile-nickname'),
@@ -379,6 +381,7 @@ function mainMenuTemplate() {
           <div class="menu-button-grid">
             <button class="button secondary" data-action="shop">Магазин</button>
             <button class="button secondary" data-action="inventory">Инвентарь</button>
+            <button class="button secondary menu-switch-weapon" data-action="switch-weapon">Смена купленного оружия</button>
             <button class="button secondary" data-action="cases">Кейсы</button>
             <button class="button secondary" data-action="settings">Настройки</button>
             ${canAccessAdmin() ? '<button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>' : ''}
@@ -761,6 +764,20 @@ function equipWeapon(id) {
   showInventory();
 }
 
+function switchPurchasedWeapon() {
+  const ownedWeaponIds = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id));
+  if (ownedWeaponIds.length < 2) {
+    const currentWeapon = WEAPONS[profile.selectedWeapon] || WEAPONS.pistol;
+    showMainMenu(`Куплено только: ${currentWeapon.name}. Купите другое оружие в магазине.`);
+    return;
+  }
+  const currentIndex = ownedWeaponIds.indexOf(profile.selectedWeapon);
+  const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % ownedWeaponIds.length;
+  profile.selectedWeapon = ownedWeaponIds[nextIndex];
+  saveProfile();
+  showMainMenu(`Текущее оружие: ${WEAPONS[profile.selectedWeapon].name}. В матче переключай цифрами или колесом мыши.`);
+}
+
 function equipSkin(id) {
   const skin = SKINS[id];
   if (!skin || !profile.skins.includes(id) || !profile.ownedWeapons.includes(skin.weapon)) return;
@@ -883,7 +900,7 @@ function showSettings() {
           <label class="check-setting"><input data-setting="fullscreen" type="checkbox" ${profile.fullscreen ? 'checked' : ''} /> Включить</label>
           <span></span>
         </div>
-        <p class="controls-note">Названия команд появятся в HUD, таблице счёта и результате матча. По умолчанию красные — Террористы, синие — Спецназ.<br />Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, P / Esc — пауза с таблицей игроков.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
+        <p class="controls-note">Названия команд появятся в HUD, таблице счёта и результате матча. По умолчанию красные — Террористы, синие — Спецназ.<br />Управление: WASD — движение, мышь — обзор, Shift — медленная ходьба, Space — прыжок, Tab — счёт, LMB — огонь, R — перезарядка, E — действие, 1–4 — купленное оружие, колесо — смена оружия, G — молотов, F — осмотр, P / Esc — пауза с таблицей игроков.<br />Если браузер блокирует захват курсора, зажми левую кнопку мыши на арене и двигай мышью.</p>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'settings');
@@ -1288,6 +1305,33 @@ function renderScoreboard(data) {
   renderScoreboardRows(hud.pauseScoreboardRows, data);
 }
 
+function updateWeaponSlots(data) {
+  if (!hud.weaponSlots) return;
+  const slots = Array.isArray(data.weaponSlots) ? data.weaponSlots : [];
+  const signature = slots.map((slot) => `${slot.slot}:${slot.id}`).join('|');
+  if (hud.weaponSlots.dataset.signature !== signature) {
+    hud.weaponSlots.dataset.signature = signature;
+    hud.weaponSlots.replaceChildren(...slots.map((slot) => {
+      const item = document.createElement('span');
+      item.className = 'hud-weapon-slot';
+      item.dataset.weapon = slot.id;
+      const key = document.createElement('kbd');
+      key.textContent = String(slot.slot);
+      item.append(key, document.createTextNode(slot.name));
+      return item;
+    }));
+  }
+  for (const item of hud.weaponSlots.children) {
+    item.classList.toggle('is-active', !data.molotovEquipped && item.dataset.weapon === data.currentWeapon);
+  }
+  if (hud.weaponSwitch) {
+    hud.weaponSwitch.disabled = !data.canSwitchWeapon;
+    hud.weaponSwitch.title = data.canSwitchWeapon
+      ? 'Сменить купленное оружие · колесо мыши'
+      : 'Доступно в матче при наличии нескольких купленных оружий';
+  }
+}
+
 function updateHud(data) {
   hud.mode.textContent = data.mode;
   hud.objective.textContent = data.objective;
@@ -1296,6 +1340,7 @@ function updateHud(data) {
   hud.kills.textContent = data.kills ?? 0;
   hud.deaths.textContent = data.deaths ?? 0;
   hud.weapon.textContent = data.molotovEquipped ? 'Молотов' : data.weapon;
+  updateWeaponSlots(data);
   hud.ammo.textContent = data.molotovEquipped ? `${data.molotovs} шт.` : data.ammo;
   hud.message.textContent = data.message;
   const scores = getTeamScores(data);
@@ -1394,6 +1439,13 @@ async function startGame(mode) {
   }
 }
 
+gameUI.addEventListener('click', (event) => {
+  const button = event.target.closest?.('[data-action="switch-weapon"]');
+  if (!button || !activeGame) return;
+  event.preventDefault();
+  activeGame.cycleWeapon(1);
+});
+
 menuScreen.addEventListener('click', (event) => {
   const button = event.target.closest?.('button');
   if (!button) return;
@@ -1403,6 +1455,7 @@ menuScreen.addEventListener('click', (event) => {
     showAuth(authMode === 'register' ? 'login' : 'register');
   } else if (action === 'play') showModes();
   else if (action === 'toggle-music') setMusicEnabled(!musicEnabled);
+  else if (action === 'switch-weapon') switchPurchasedWeapon();
   else if (action === 'shop') { shopMessage = ''; shopPreviewWeapon = profile.selectedWeapon; showShop(); }
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
