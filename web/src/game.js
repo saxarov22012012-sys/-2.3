@@ -173,11 +173,21 @@ function createShotSoundBuffer(context, profile, weaponId, layer, sequence) {
   return { buffer, duration };
 }
 
+const BASE_FOV = 75;
+const AIM_FOV = { pistol: 60, smg: 56, rifle: 46, shotgun: 55 };
 const WEAPON_VIEWS = {
   pistol: { x: 0.32, y: -0.28, z: -0.90, scale: 0.62, yaw: 0.32 },
   smg: { x: 0.32, y: -0.38, z: -0.90, scale: 0.68, yaw: 0.32 },
   rifle: { x: 0.32, y: -0.35, z: -1.05, scale: 0.70, yaw: 0.45 },
   shotgun: { x: 0.34, y: -0.34, z: -1.02, scale: 0.72, yaw: 0.30 },
+};
+// GLB models are normalized differently from the fallback meshes. Keep the
+// sight line centered for both while the detailed model is loading.
+const AIM_VIEWS = {
+  pistol: { x: 0, y: -0.10, z: -0.72, detailedY: -0.111 },
+  smg: { x: 0, y: -0.153, z: -0.76, detailedY: -0.064 },
+  rifle: { x: 0, y: -0.175, z: -0.88, detailedY: -0.142 },
+  shotgun: { x: 0, y: -0.13, z: -0.84 },
 };
 const BOT_WEAPON_IDS = ['pistol', 'smg', 'rifle'];
 const BOT_WEAPON_LAYOUTS = {
@@ -238,7 +248,7 @@ export class ArenaGame {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x07101d);
     this.scene.fog = new THREE.Fog(0x07101d, 28, 68);
-    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 260);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 260);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
@@ -324,6 +334,10 @@ export class ArenaGame {
     this.inspectYaw = 0;
     this.inspectPitch = 0;
     this.inspectZoom = 1;
+    this.aimActive = false;
+    this.rightMouseDown = false;
+    this.aimAmount = 0;
+    this.aimDuration = 0.16;
     this.shotCooldown = 0;
     this.recoil = { pitch: 0, yaw: 0, kick: 0 };
     this.inputLock = 0.35;
@@ -365,6 +379,7 @@ export class ArenaGame {
     this.characterModelErrors = 0;
     this.weaponModels = new WeaponModelLibrary();
     this.weaponView = null;
+    this.weaponModelDetailed = false;
     this.weaponModelRequest = 0;
     this.weaponModelLoads = 0;
     this.weaponModelErrors = 0;
@@ -432,13 +447,14 @@ export class ArenaGame {
       this.keys = Object.create(null);
       this.mouseDown = false;
       this.dragging = false;
+      this.resetAim();
       this.resetTouchInput();
       this.setScoreboardVisible(false);
     });
     this.listen(canvas, 'mousedown', (event) => {
       if (event.button === 2) {
         event.preventDefault();
-        this.inspectWeapon();
+        this.startAim();
         return;
       }
       if (event.button !== 0 || !this.running || this.paused) return;
@@ -474,6 +490,7 @@ export class ArenaGame {
         this.mouseDown = false;
         this.dragging = false;
       }
+      if (event.button === 2) this.stopAim();
     });
     this.listen(window, 'mousemove', (event) => {
       if (!this.running || this.paused || !this.player.alive) return;
@@ -497,7 +514,8 @@ export class ArenaGame {
         this.inspectPitch = THREE.MathUtils.clamp(this.inspectPitch - dy * sensitivity, -1.2, 1.2);
         return;
       }
-      const sensitivity = 0.0022 * this.sensitivity;
+      const aimSensitivity = THREE.MathUtils.lerp(1, 0.65, this.aimAmount || 0);
+      const sensitivity = 0.0022 * this.sensitivity * aimSensitivity;
       this.player.yaw -= dx * sensitivity;
       this.player.pitch = THREE.MathUtils.clamp(this.player.pitch - dy * sensitivity, -1.35, 1.35);
     });
@@ -1033,6 +1051,7 @@ export class ArenaGame {
 
   updateWeaponModel() {
     if (!this.weaponGroup) return;
+    this.weaponModelDetailed = false;
     this.resetRecoil();
     this.weaponGroup.rotation.set(0, 0, 0);
     const request = ++this.weaponModelRequest;
@@ -1084,6 +1103,7 @@ export class ArenaGame {
       }
       model.rotation.y = this.weaponView?.yaw ?? 0.32;
       this.weaponGroup.add(model);
+      this.weaponModelDetailed = true;
       this.updateMuzzleFlash(model);
       this.weaponModelLoads += 1;
     } catch (error) {
@@ -1483,6 +1503,7 @@ export class ArenaGame {
 
   resetWeapon() {
     this.molotovEquipped = false;
+    this.resetAim();
     const data = WEAPONS[this.currentWeapon];
     this.ammo = data.magazine;
     this.reserve = data.reserve;
@@ -1505,6 +1526,7 @@ export class ArenaGame {
     this.touchFire = false;
     this.reloading = false;
     this.reloadTimer = 0;
+    this.resetAim();
     this.resetInspect();
     this.updateWeaponModel();
     this.showMessage(this.molotovEquipped ? 'Молотов выбран. ЛКМ — бросок' : WEAPONS[this.currentWeapon].name, 1.5);
@@ -1568,6 +1590,7 @@ export class ArenaGame {
     this.reloading = true;
     this.reloadDuration = reloadTime;
     this.reloadTimer = reloadTime;
+    this.resetAim();
     this.resetInspect();
     this.mouseDown = false;
     this.touchFire = false;
@@ -1584,6 +1607,40 @@ export class ArenaGame {
     this.reloading = false;
     this.reloadTimer = 0;
     this.emitHud();
+  }
+
+  resetAim() {
+    this.aimActive = false;
+    this.rightMouseDown = false;
+    this.aimAmount = 0;
+  }
+
+  startAim() {
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive
+      || this.scoreboardVisible || this.reloading || this.molotovEquipped) return;
+    if (this.aimActive) return;
+    this.resetInspect();
+    this.aimActive = true;
+    this.rightMouseDown = true;
+    this.requestLock();
+    this.emitHud();
+  }
+
+  stopAim() {
+    this.rightMouseDown = false;
+    this.aimActive = false;
+  }
+
+  updateAim(dt) {
+    const eligible = this.running && !this.paused && this.roundActive && this.player.alive
+      && !this.scoreboardVisible && !this.reloading && !this.molotovEquipped && !this.inspectActive;
+    if (!eligible) this.aimActive = false;
+    const target = this.aimActive ? 1 : 0;
+    const duration = target > this.aimAmount ? this.aimDuration : 0.12;
+    const step = dt / duration;
+    this.aimAmount = target > this.aimAmount
+      ? Math.min(target, this.aimAmount + step)
+      : Math.max(target, this.aimAmount - step);
   }
 
   resetInspect() {
@@ -1606,6 +1663,7 @@ export class ArenaGame {
       return;
     }
     if (this.reloading || this.molotovEquipped || this.scoreboardVisible || this.inspectTimer > 0) return;
+    this.resetAim();
     this.inspectActive = true;
     this.inspectTimer = 0;
     this.inspectYaw = 0.35;
@@ -2395,6 +2453,7 @@ export class ArenaGame {
   updateCamera(bob = 0) {
     const recoil = this.molotovEquipped ? null : RECOIL[this.currentWeapon];
     const kick = recoil ? this.recoil.kick : 0;
+    const aimAmount = THREE.MathUtils.smoothstep(this.aimAmount || 0, 0, 1);
     this.camera.position.set(
       this.player.position.x,
       this.player.position.y + 1.65 + bob,
@@ -2410,16 +2469,22 @@ export class ArenaGame {
     this.weaponGroup.visible = this.player.alive;
     const portraitTouch = this.touchDevice && this.container.clientWidth < this.container.clientHeight;
     const view = this.weaponView;
+    const aimView = AIM_VIEWS[this.currentWeapon] || AIM_VIEWS.pistol;
+    const aimY = this.weaponModelDetailed ? (aimView.detailedY ?? aimView.y) : aimView.y;
     const baseScale = this.molotovEquipped ? 0.72 : (view?.scale ?? 0.72);
+    const hipX = portraitTouch ? 0.20 : (view?.x ?? 0.32);
+    const hipY = (view?.y ?? -0.25) + bob * 0.5 * (1 - aimAmount * 0.8);
+    const hipZ = recoil ? (view?.z ?? -0.90) : -0.72;
     this.weaponGroup.scale.setScalar(baseScale);
-    this.weaponGroup.position.x = portraitTouch ? 0.20 : (view?.x ?? 0.32);
-    this.weaponGroup.position.y = (view?.y ?? -0.25) + bob * 0.5;
+    this.weaponGroup.position.x = THREE.MathUtils.lerp(hipX, aimView.x, aimAmount);
+    this.weaponGroup.position.y = THREE.MathUtils.lerp(hipY, aimY, aimAmount);
+    this.weaponGroup.position.z = THREE.MathUtils.lerp(hipZ, aimView.z, aimAmount);
+    this.weaponGroup.rotation.x = 0;
+    this.weaponGroup.rotation.y = aimAmount > 0 ? -(view?.yaw ?? 0) * aimAmount : 0;
+    this.weaponGroup.rotation.z = 0;
     if (recoil) {
-      this.weaponGroup.position.z = (view?.z ?? -0.90) + kick * recoil.distance;
-      this.weaponGroup.rotation.set(kick * recoil.tilt, 0, 0);
-    } else {
-      this.weaponGroup.position.z = -0.72;
-      this.weaponGroup.rotation.set(0, 0, 0);
+      this.weaponGroup.position.z += kick * recoil.distance;
+      this.weaponGroup.rotation.x = kick * recoil.tilt;
     }
 
     if (!this.molotovEquipped && this.reloading) {
@@ -2444,6 +2509,12 @@ export class ArenaGame {
       this.weaponGroup.rotation.y += this.inspectYaw * inspectAmount;
       this.weaponGroup.rotation.z += inspectAmount * 0.12;
       this.weaponGroup.scale.setScalar(baseScale * (1 + (this.inspectZoom - 1) * inspectAmount));
+    }
+
+    const targetFov = THREE.MathUtils.lerp(BASE_FOV, AIM_FOV[this.currentWeapon] || 55, aimAmount);
+    if (Math.abs(this.camera.fov - targetFov) > 0.001) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
     }
   }
 
@@ -2720,6 +2791,7 @@ export class ArenaGame {
     this.deaths += 1;
     if (attacker && typeof attacker === 'object') attacker.kills += 1;
     this.mouseDown = false;
+    this.resetAim();
     this.resetInspect();
     this.resetTouchInput();
     this.playerHitbox.visible = false;
@@ -2794,6 +2866,7 @@ export class ArenaGame {
     if (this.mode !== 'bomb' || !this.running || !this.roundActive) return;
     this.roundActive = false;
     this.setScoreboardVisible(false);
+    this.resetAim();
     this.resetTouchInput();
     this.keys = Object.create(null);
     this.mouseDown = false;
@@ -3054,6 +3127,7 @@ export class ArenaGame {
   }
 
   update(dt) {
+    this.updateAim(dt);
     if (!this.roundActive) {
       this.roundTransitionTimer = Math.max(0, this.roundTransitionTimer - dt);
       this.updateCamera();
@@ -3245,6 +3319,7 @@ export class ArenaGame {
     if (this.scoreboardVisible === next) return;
     this.scoreboardVisible = next;
     if (next) {
+      this.resetAim();
       this.resetInspect();
       this.resetTouchInput();
     }
@@ -3389,6 +3464,7 @@ export class ArenaGame {
     this.resetTouchInput();
     this.mouseDown = false;
     this.dragging = false;
+    this.resetAim();
     if (this.paused) this.resetInspect();
     if (this.paused) this.exitLock();
     else this.requestLock();
@@ -3399,6 +3475,7 @@ export class ArenaGame {
   requestExit() {
     if (!this.running || this.destroyed) return;
     this.setScoreboardVisible(false);
+    this.resetAim();
     this.resetTouchInput();
     this.clearGrenades();
     this.running = false;
@@ -3410,6 +3487,7 @@ export class ArenaGame {
     if (!this.running) return;
     this.roundActive = false;
     this.setScoreboardVisible(false);
+    this.resetAim();
     this.resetTouchInput();
     this.clearGrenades();
     this.running = false;
@@ -3562,6 +3640,7 @@ export class ArenaGame {
     this.weaponModelRequest += 1;
     this.running = false;
     this.scoreboardVisible = false;
+    this.resetAim();
     this.resetTouchInput();
     this.clearGrenades();
     cancelAnimationFrame(this.animationFrame);
