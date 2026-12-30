@@ -417,10 +417,10 @@ function mainMenuTemplate() {
     </div>`;
 }
 
-function showMainMenu() {
+function showMainMenu(message = '') {
   currentMode = '';
   pendingMode = '';
-  notice = '';
+  notice = message;
   showMenu(mainMenuTemplate(), 'menu');
 }
 
@@ -1071,17 +1071,20 @@ function showAdmin() {
           <div class="admin-card-heading">
             <span class="admin-badge">LOCAL ADMIN</span>
             <h2>Выдать уровень</h2>
-            <p>Добавьте уровни сохранённому профилю. Текущий уровень виден в сводке выше.</p>
+            <p>Добавьте или уменьшите уровни сохранённого профиля. Текущий уровень виден в сводке выше.</p>
           </div>
           <form id="admin-level-form" class="admin-form" novalidate>
             <label for="admin-level-nickname">Никнейм игрока</label>
             <input id="admin-level-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
             <label for="admin-level-amount">Количество уровней</label>
             <input id="admin-level-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="1" required />
-            <button class="button primary admin-level-grant-button" type="submit">Выдать уровень</button>
+            <div class="admin-level-actions">
+              <button class="button primary admin-level-grant-button" type="submit">Выдать уровень</button>
+              <button class="button secondary admin-level-decrease-button" type="button" data-action="decrease-level">Уменьшить уровень</button>
+            </div>
           </form>
           <div id="admin-level-message" class="admin-message ${adminLevelMessageType} ${adminLevelMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminLevelMessage)}</div>
-          <div class="admin-note">Уровень прибавится к тому же локальному профилю, который сохранён в этом браузере.</div>
+          <div class="admin-note">Уровень изменится у того же локального профиля, который сохранён в этом браузере. Минимальный уровень — 1.</div>
         </section>
       </div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
@@ -1147,7 +1150,7 @@ function grantBalanceFromAdmin() {
   setAdminMessage(`Баланс ника ${profile.nickname} пополнен на ${amount} кр. Текущий баланс: ${profile.credits} кр.`, 'success', 'balance');
 }
 
-function grantLevelFromAdmin() {
+function changeLevelFromAdmin(direction) {
   if (!canAccessAdmin()) return;
   const form = menuScreen.querySelector('#admin-level-form');
   if (!form) return;
@@ -1165,16 +1168,35 @@ function grantLevelFromAdmin() {
     setAdminMessage(`Профиль «${nickname}» не найден на этом устройстве.`, 'error', 'level');
     return;
   }
-  const nextLevel = profile.level + amount;
+  const nextLevel = direction === 'decrease' ? profile.level - amount : profile.level + amount;
   if (!Number.isSafeInteger(nextLevel)) {
     setAdminMessage('Количество уровней слишком большое. Введите меньшее значение.', 'error', 'level');
+    return;
+  }
+  if (nextLevel < 1) {
+    setAdminMessage('Уровень не может быть ниже 1.', 'error', 'level');
     return;
   }
 
   profile.level = nextLevel;
   saveProfile();
+  if (!canAccessAdmin()) {
+    adminLevelMessage = '';
+    showMainMenu(`Доступ к админ-панели закрыт: минимальный уровень — ${ADMIN_LEVEL_REQUIRED}.`);
+    return;
+  }
   updateAdminProfileSummary();
-  setAdminMessage(`Уровень ника ${profile.nickname} повышен на ${amount}. Текущий уровень: ${profile.level}.`, 'success', 'level');
+  setAdminMessage(direction === 'decrease'
+    ? `Уровень ника ${profile.nickname} понижен на ${amount}. Текущий уровень: ${profile.level}.`
+    : `Уровень ника ${profile.nickname} повышен на ${amount}. Текущий уровень: ${profile.level}.`, 'success', 'level');
+}
+
+function grantLevelFromAdmin() {
+  changeLevelFromAdmin('increase');
+}
+
+function decreaseLevelFromAdmin() {
+  changeLevelFromAdmin('decrease');
 }
 
 function getTeamScores(data) {
@@ -1385,6 +1407,7 @@ menuScreen.addEventListener('click', (event) => {
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
   else if (action === 'settings') { notice = ''; showSettings(); }
+  else if (action === 'decrease-level') decreaseLevelFromAdmin();
   else if (action === 'admin' && canAccessAdmin()) showAdmin();
   else if (action === 'select-team') {
     const mode = button.dataset.mode || pendingMode;
