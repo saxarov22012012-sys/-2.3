@@ -667,6 +667,9 @@ export class ArenaGame {
     // registered with the same collision and navigation system as other walls.
     this.addResidentialDistrict();
 
+    // A decorated Christmas tree marks the centre of the now-open Mid lane.
+    this.createChristmasTree();
+
     for (const [x, z] of [[-16, -28.5], [-8, -28.5], [8, -28.5], [16, -28.5], [-10, 28.5], [10, 28.5]]) {
       this.addCrate([x, 0.75, z], [1.5, 1.5, 1.5]);
     }
@@ -1064,6 +1067,219 @@ export class ArenaGame {
     }
   }
 
+  createChristmasTree() {
+    const tree = new THREE.Group();
+    tree.name = 'christmas-tree';
+    tree.userData.christmasTree = true;
+    this.mapWorld.add(tree);
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.55, 2.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 1 }),
+    );
+    trunk.position.y = 1.1;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    tree.add(trunk);
+    this.worldShootables.push(trunk);
+
+    const layers = [
+      { radius: 3.2, height: 4.0, y: 2.3, color: 0x174c3a },
+      { radius: 2.55, height: 3.6, y: 4.1, color: 0x1d5b42 },
+      { radius: 1.85, height: 3.2, y: 5.8, color: 0x236548 },
+      { radius: 1.1, height: 2.8, y: 7.3, color: 0x2b7350 },
+    ];
+    for (const layer of layers) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(layer.radius, layer.height, 20),
+        new THREE.MeshStandardMaterial({ color: layer.color, roughness: 0.92, metalness: 0.02 }),
+      );
+      cone.position.y = layer.y;
+      cone.castShadow = true;
+      cone.receiveShadow = true;
+      tree.add(cone);
+      this.worldShootables.push(cone);
+
+      // A thin snow rim keeps the tree consistent with the winter map.
+      const snowRim = new THREE.Mesh(
+        new THREE.ConeGeometry(layer.radius * 1.015, 0.18, 20),
+        new THREE.MeshStandardMaterial({ color: SNOW_COLOR, roughness: 1 }),
+      );
+      snowRim.position.y = layer.y - layer.height / 2 + 0.09;
+      tree.add(snowRim);
+    }
+
+    const ornamentColors = [0xff5364, 0xffd166, 0x65c9f2, 0xb28dff, 0x7ee787];
+    const ornamentBatches = new Map();
+    const addOrnament = (position, colorIndex) => {
+      if (!ornamentBatches.has(colorIndex)) ornamentBatches.set(colorIndex, []);
+      ornamentBatches.get(colorIndex).push(position);
+    };
+    layers.forEach((layer, layerIndex) => {
+      const count = [18, 15, 12, 8][layerIndex];
+      const baseY = layer.y - layer.height / 2;
+      for (let index = 0; index < count; index += 1) {
+        const t = (index + 0.5) / count;
+        const y = baseY + 0.45 + t * (layer.height - 0.9);
+        const coneRadius = layer.radius * (1 - (y - baseY) / layer.height);
+        const angle = index * 2.399963 + layerIndex * 0.7;
+        const radius = coneRadius + 0.16;
+        addOrnament(
+          new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius),
+          (index + layerIndex) % ornamentColors.length,
+        );
+      }
+    });
+    const ornamentGeometry = new THREE.SphereGeometry(0.19, 12, 8);
+    const ornamentMatrix = new THREE.Matrix4();
+    for (const [colorIndex, positions] of ornamentBatches) {
+      const color = ornamentColors[colorIndex];
+      const mesh = new THREE.InstancedMesh(
+        ornamentGeometry,
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.25,
+          metalness: 0.35,
+          emissive: color,
+          emissiveIntensity: 0.22,
+        }),
+        positions.length,
+      );
+      positions.forEach((position, index) => {
+        ornamentMatrix.makeTranslation(position.x, position.y, position.z);
+        mesh.setMatrixAt(index, ornamentMatrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.name = `christmas-ornaments-${colorIndex}`;
+      mesh.userData.christmasOrnament = true;
+      tree.add(mesh);
+    }
+
+    // A spiral wire and additive points form a garland that can chase colours
+    // around the tree without allocating objects in the animation loop.
+    const garland = new THREE.Group();
+    garland.name = 'christmas-garland';
+    tree.add(garland);
+    const wirePoints = [];
+    const lightPositions = [];
+    const samples = 144;
+    for (let index = 0; index <= samples; index += 1) {
+      const t = index / samples;
+      const y = 1.0 + t * 7.2;
+      const radius = Math.max(0.32, 3.05 * (1 - t) + 0.18);
+      const angle = t * Math.PI * 2 * 6;
+      const point = new THREE.Vector3(
+        Math.cos(angle) * (radius + 0.18),
+        y,
+        Math.sin(angle) * (radius + 0.18),
+      );
+      wirePoints.push(point);
+      if (index % 3 === 0) lightPositions.push(point);
+    }
+    const wire = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(wirePoints),
+      new THREE.LineBasicMaterial({ color: 0x8a6a45, transparent: true, opacity: 0.75 }),
+    );
+    garland.add(wire);
+
+    const lightArray = new Float32Array(lightPositions.length * 3);
+    lightPositions.forEach((point, index) => point.toArray(lightArray, index * 3));
+    const lightColors = new Float32Array(lightPositions.length * 3);
+    const lightGeometry = new THREE.BufferGeometry();
+    lightGeometry.setAttribute('position', new THREE.BufferAttribute(lightArray, 3));
+    lightGeometry.setAttribute('color', new THREE.BufferAttribute(lightColors, 3));
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = 64;
+    glowCanvas.height = 64;
+    const glowContext = glowCanvas.getContext('2d');
+    const glowGradient = glowContext.createRadialGradient(32, 32, 1, 32, 32, 31);
+    glowGradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    glowGradient.addColorStop(0.25, 'rgba(255, 255, 255, 0.9)');
+    glowGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    glowContext.fillStyle = glowGradient;
+    glowContext.fillRect(0, 0, 64, 64);
+    const glowTexture = new THREE.CanvasTexture(glowCanvas);
+    glowTexture.colorSpace = THREE.SRGBColorSpace;
+    const lightMaterial = new THREE.PointsMaterial({
+      size: 0.38,
+      map: glowTexture,
+      transparent: true,
+      vertexColors: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const lights = new THREE.Points(lightGeometry, lightMaterial);
+    lights.name = 'christmas-garland-lights';
+    garland.add(lights);
+
+    const starCanvas = document.createElement('canvas');
+    starCanvas.width = 128;
+    starCanvas.height = 128;
+    const starContext = starCanvas.getContext('2d');
+    const starGlow = starContext.createRadialGradient(64, 64, 4, 64, 64, 62);
+    starGlow.addColorStop(0, 'rgba(255, 239, 160, 0.65)');
+    starGlow.addColorStop(1, 'rgba(255, 210, 90, 0)');
+    starContext.fillStyle = starGlow;
+    starContext.fillRect(0, 0, 128, 128);
+    starContext.beginPath();
+    for (let index = 0; index < 10; index += 1) {
+      const angle = -Math.PI / 2 + index * Math.PI / 5;
+      const radius = index % 2 === 0 ? 46 : 20;
+      const x = 64 + Math.cos(angle) * radius;
+      const y = 64 + Math.sin(angle) * radius;
+      if (index === 0) starContext.moveTo(x, y);
+      else starContext.lineTo(x, y);
+    }
+    starContext.closePath();
+    starContext.fillStyle = '#fff2a6';
+    starContext.shadowColor = '#ffd166';
+    starContext.shadowBlur = 12;
+    starContext.fill();
+    const starTexture = new THREE.CanvasTexture(starCanvas);
+    starTexture.colorSpace = THREE.SRGBColorSpace;
+    const star = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starTexture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }));
+    star.name = 'christmas-star';
+    star.position.set(0, 9.0, 0);
+    star.scale.set(2.2, 2.2, 1);
+    tree.add(star);
+
+    const treeLight = new THREE.PointLight(0xffc46b, 1.2, 14, 2);
+    treeLight.position.set(0, 4.2, 0);
+    tree.add(treeLight);
+
+    // The collision follows the lower foliage, not the decorative outer tips.
+    // Navigation can route around it while spawns and bomb sites stay clear.
+    const radius = 2.2 * this.mapScale;
+    this.obstacles.push({
+      minX: -radius,
+      maxX: radius,
+      minZ: -radius,
+      maxZ: radius,
+      height: 8.8,
+    });
+    this.navigation = null;
+
+    this.christmasTree = {
+      tree,
+      garland,
+      lights,
+      lightGeometry,
+      lightMaterial,
+      lightCount: lightPositions.length,
+      star,
+      treeLight,
+      time: 0,
+      color: new THREE.Color(),
+    };
+    this.updateChristmasTree(0);
+  }
+
   createNightSky() {
     // The sky dome follows the player horizontally, like a skybox, while the
     // procedural stars and moon stay fixed relative to the viewing direction.
@@ -1213,6 +1429,27 @@ export class ArenaGame {
     this.scene.add(points);
     this.snowfall = { points, positions, speeds, phases, count, range };
     this.snowTime = 0;
+  }
+
+  updateChristmasTree(dt) {
+    const christmas = this.christmasTree;
+    if (!christmas) return;
+    christmas.time += dt;
+    const time = christmas.time;
+    christmas.garland.rotation.y = time * 0.12;
+    const colors = christmas.lightGeometry.attributes.color;
+    for (let index = 0; index < christmas.lightCount; index += 1) {
+      const hue = (index / christmas.lightCount + time * 0.08) % 1;
+      const pulse = 0.72 + 0.28 * Math.sin(time * 3 + index * 0.55);
+      christmas.color.setHSL(hue, 0.85, 0.35 + pulse * 0.3);
+      colors.setXYZ(index, christmas.color.r, christmas.color.g, christmas.color.b);
+    }
+    colors.needsUpdate = true;
+    christmas.lightMaterial.size = 0.36 + Math.sin(time * 2.4) * 0.05;
+    christmas.treeLight.intensity = 1.1 + Math.sin(time * 2.1) * 0.25;
+    christmas.star.material.rotation = Math.sin(time * 1.5) * 0.08;
+    const starScale = 2.2 + Math.sin(time * 2) * 0.12;
+    christmas.star.scale.set(starScale, starScale, 1);
   }
 
   updateSnowfall(dt) {
@@ -3674,8 +3911,10 @@ export class ArenaGame {
       this.nightSky.position.x = this.camera.position.x;
       this.nightSky.position.z = this.camera.position.z;
     }
-    // Snow and molotov flames keep animating even while the match is paused.
+    // Snow, the Christmas garland and molotov flames keep animating even while
+    // the match is paused.
     this.updateSnowfall(dt);
+    this.updateChristmasTree(dt);
     this.updateMolotovFlames(dt);
     this.updateMinimap(dt);
     if (!this.destroyed) {
