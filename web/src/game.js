@@ -669,6 +669,8 @@ export class ArenaGame {
 
     // A decorated Christmas tree marks the centre of the now-open Mid lane.
     this.createChristmasTree();
+    this.createFestiveGarlands();
+    this.createFireworks();
 
     for (const [x, z] of [[-16, -28.5], [-8, -28.5], [8, -28.5], [16, -28.5], [-10, 28.5], [10, 28.5]]) {
       this.addCrate([x, 0.75, z], [1.5, 1.5, 1.5]);
@@ -1067,6 +1069,234 @@ export class ArenaGame {
     }
   }
 
+  createFestiveGarlands() {
+    const wirePositions = [];
+    const lightPositions = [];
+    const lightColors = [];
+    const lightPhases = [];
+    const palette = [0xff5364, 0xffd166, 0x65c9f2, 0xb28dff, 0x7ee787].map(color => new THREE.Color(color));
+    let swagIndex = 0;
+    const addSwag = (start, end, sag = 0.65, segments = 14) => {
+      let previous = null;
+      for (let index = 0; index <= segments; index += 1) {
+        const t = index / segments;
+        const point = new THREE.Vector3(
+          THREE.MathUtils.lerp(start.x, end.x, t),
+          THREE.MathUtils.lerp(start.y, end.y, t) - Math.sin(Math.PI * t) * sag,
+          THREE.MathUtils.lerp(start.z, end.z, t),
+        );
+        if (previous) wirePositions.push(previous.x, previous.y, previous.z, point.x, point.y, point.z);
+        if (index % 2 === 0 || index === segments) {
+          const lightIndex = lightPhases.length;
+          const color = palette[(swagIndex + lightIndex) % palette.length];
+          lightPositions.push(point.x, point.y, point.z);
+          lightColors.push(color.r, color.g, color.b);
+          lightPhases.push(lightIndex * 0.37 + swagIndex * 0.11);
+        }
+        previous = point;
+      }
+      swagIndex += 1;
+    };
+
+    // Garlands on the inner face of all four tall perimeter walls.
+    const wallY = 11.5;
+    for (let start = -44; start < 44; start += 8) {
+      const end = Math.min(start + 8, 44);
+      addSwag(new THREE.Vector3(start, wallY, -47.45), new THREE.Vector3(end, wallY, -47.45), 0.75, 12);
+      addSwag(new THREE.Vector3(start, wallY, 47.45), new THREE.Vector3(end, wallY, 47.45), 0.75, 12);
+      addSwag(new THREE.Vector3(-47.45, wallY, start), new THREE.Vector3(-47.45, wallY, end), 0.75, 12);
+      addSwag(new THREE.Vector3(47.45, wallY, start), new THREE.Vector3(47.45, wallY, end), 0.75, 12);
+    }
+
+    // Every apartment gets garlands on all four facades and an additional
+    // lower swag above its entrance.
+    for (const building of this.apartmentBuildings) {
+      const y = Math.min(building.height - 1, 5 + (building.floors % 3) * 1.4);
+      const inset = 0.45;
+      const offset = 0.28;
+      const facades = {
+        north: [
+          new THREE.Vector3(building.x1 + inset, y, building.z1 - offset),
+          new THREE.Vector3(building.x2 - inset, y, building.z1 - offset),
+        ],
+        south: [
+          new THREE.Vector3(building.x1 + inset, y, building.z2 + offset),
+          new THREE.Vector3(building.x2 - inset, y, building.z2 + offset),
+        ],
+        west: [
+          new THREE.Vector3(building.x1 - offset, y, building.z1 + inset),
+          new THREE.Vector3(building.x1 - offset, y, building.z2 - inset),
+        ],
+        east: [
+          new THREE.Vector3(building.x2 + offset, y, building.z1 + inset),
+          new THREE.Vector3(building.x2 + offset, y, building.z2 - inset),
+        ],
+      };
+      for (const [start, end] of Object.values(facades)) addSwag(start, end, 0.55, 12);
+      const entrance = facades[building.entrance] || facades.south;
+      addSwag(entrance[0].clone().setY(2.8), entrance[1].clone().setY(2.8), 0.45, 12);
+    }
+
+    // The two large buildings and both covered lanes join the decoration too.
+    addSwag(new THREE.Vector3(-19, 5.2, -30.8), new THREE.Vector3(19, 5.2, -30.8), 0.7, 20);
+    addSwag(new THREE.Vector3(-15, 5.2, 30.8), new THREE.Vector3(15, 5.2, 30.8), 0.7, 20);
+    for (const x of [-23.55, -20.45]) {
+      addSwag(new THREE.Vector3(x, 3.4, -10), new THREE.Vector3(x, 3.4, 18), 0.5, 24);
+    }
+    for (const x of [20.85, 23.15]) {
+      addSwag(new THREE.Vector3(x, 3.4, -8), new THREE.Vector3(x, 3.4, 18), 0.5, 24);
+    }
+
+    const group = new THREE.Group();
+    group.name = 'festive-wall-garlands';
+    this.mapWorld.add(group);
+    const wire = new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wirePositions, 3)),
+      new THREE.LineBasicMaterial({ color: 0x8a6a45, transparent: true, opacity: 0.65 }),
+    );
+    wire.name = 'festive-garland-wires';
+    group.add(wire);
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(lightPositions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(lightColors, 3));
+    const material = new THREE.PointsMaterial({
+      size: 0.26,
+      map: this.christmasTree?.lightMaterial.map || null,
+      transparent: true,
+      vertexColors: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.name = 'festive-garland-lights';
+    points.frustumCulled = false;
+    group.add(points);
+    this.festiveGarlands = {
+      points,
+      material,
+      baseColors: new Float32Array(lightColors),
+      phases: new Float32Array(lightPhases),
+      time: 0,
+    };
+    this.updateFestiveGarlands(0);
+  }
+
+  createFireworks() {
+    const maxParticles = 720;
+    const positions = new Float32Array(maxParticles * 3);
+    const colors = new Float32Array(maxParticles * 3);
+    const baseColors = new Float32Array(maxParticles * 3);
+    const velocities = new Float32Array(maxParticles * 3);
+    const life = new Float32Array(maxParticles);
+    for (let index = 0; index < maxParticles; index += 1) positions[index * 3 + 1] = -1000;
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.PointsMaterial({
+      size: 0.46,
+      map: this.christmasTree?.lightMaterial.map || null,
+      transparent: true,
+      vertexColors: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.name = 'animated-fireworks';
+    points.frustumCulled = false;
+    this.world.add(points);
+
+    this.fireworks = {
+      points,
+      positions,
+      colors,
+      baseColors,
+      velocities,
+      life,
+      cursor: 0,
+      burst: 0,
+      spawnTimer: 1.4,
+      time: 0,
+      palette: [0xff5364, 0xffd166, 0x65c9f2, 0x7ee787, 0xb28dff, 0xffffff]
+        .map(color => new THREE.Color(color)),
+    };
+    // The first burst is placed in the usual north-facing view of team 0.
+    this.spawnFirework(new THREE.Vector3(0, 34, -24));
+  }
+
+  spawnFirework(center = null) {
+    const fireworks = this.fireworks;
+    if (!fireworks) return;
+    const origin = center || new THREE.Vector3(rand(-42, 42), rand(30, 48), rand(-42, 42));
+    const count = 80;
+    for (let particle = 0; particle < count; particle += 1) {
+      const index = fireworks.cursor;
+      fireworks.cursor = (fireworks.cursor + 1) % fireworks.life.length;
+      const offset = index * 3;
+      fireworks.positions[offset] = origin.x;
+      fireworks.positions[offset + 1] = origin.y;
+      fireworks.positions[offset + 2] = origin.z;
+
+      const theta = rand(0, Math.PI * 2);
+      const vertical = rand(-1, 1);
+      const radial = Math.sqrt(1 - vertical * vertical);
+      const speed = rand(3.5, 8.5);
+      fireworks.velocities[offset] = Math.cos(theta) * radial * speed;
+      fireworks.velocities[offset + 1] = vertical * speed + 1.2;
+      fireworks.velocities[offset + 2] = Math.sin(theta) * radial * speed;
+      fireworks.life[index] = rand(1.2, 2.2);
+
+      const color = fireworks.palette[(fireworks.burst + particle) % fireworks.palette.length];
+      const brightness = rand(0.75, 1);
+      fireworks.baseColors[offset] = color.r * brightness;
+      fireworks.baseColors[offset + 1] = color.g * brightness;
+      fireworks.baseColors[offset + 2] = color.b * brightness;
+      fireworks.colors[offset] = fireworks.baseColors[offset];
+      fireworks.colors[offset + 1] = fireworks.baseColors[offset + 1];
+      fireworks.colors[offset + 2] = fireworks.baseColors[offset + 2];
+    }
+    fireworks.burst += 1;
+  }
+
+  updateFireworks(dt) {
+    const fireworks = this.fireworks;
+    if (!fireworks) return;
+    fireworks.time += dt;
+    fireworks.spawnTimer -= dt;
+    if (fireworks.spawnTimer <= 0) {
+      this.spawnFirework();
+      fireworks.spawnTimer = rand(1.5, 2.8);
+    }
+
+    const { positions, colors, baseColors, velocities, life } = fireworks;
+    for (let index = 0; index < life.length; index += 1) {
+      if (life[index] <= 0) continue;
+      const offset = index * 3;
+      life[index] -= dt;
+      if (life[index] <= 0) {
+        positions[offset + 1] = -1000;
+        colors[offset] = 0;
+        colors[offset + 1] = 0;
+        colors[offset + 2] = 0;
+        continue;
+      }
+      velocities[offset + 1] -= 4.8 * dt;
+      positions[offset] += velocities[offset] * dt;
+      positions[offset + 1] += velocities[offset + 1] * dt;
+      positions[offset + 2] += velocities[offset + 2] * dt;
+      const fade = Math.min(1, life[index] / 0.45);
+      colors[offset] = baseColors[offset] * fade;
+      colors[offset + 1] = baseColors[offset + 1] * fade;
+      colors[offset + 2] = baseColors[offset + 2] * fade;
+    }
+    fireworks.points.geometry.attributes.position.needsUpdate = true;
+    fireworks.points.geometry.attributes.color.needsUpdate = true;
+  }
+
   createChristmasTree() {
     const tree = new THREE.Group();
     tree.name = 'christmas-tree';
@@ -1429,6 +1659,25 @@ export class ArenaGame {
     this.scene.add(points);
     this.snowfall = { points, positions, speeds, phases, count, range };
     this.snowTime = 0;
+  }
+
+  updateFestiveGarlands(dt) {
+    const garlands = this.festiveGarlands;
+    if (!garlands) return;
+    garlands.time += dt;
+    const colors = garlands.points.geometry.attributes.color;
+    for (let index = 0; index < garlands.phases.length; index += 1) {
+      const pulse = 0.65 + 0.35 * Math.sin(garlands.time * 2.4 + garlands.phases[index]);
+      const offset = index * 3;
+      colors.setXYZ(
+        index,
+        garlands.baseColors[offset] * pulse,
+        garlands.baseColors[offset + 1] * pulse,
+        garlands.baseColors[offset + 2] * pulse,
+      );
+    }
+    colors.needsUpdate = true;
+    garlands.material.size = 0.25 + Math.sin(garlands.time * 1.7) * 0.025;
   }
 
   updateChristmasTree(dt) {
@@ -3911,10 +4160,12 @@ export class ArenaGame {
       this.nightSky.position.x = this.camera.position.x;
       this.nightSky.position.z = this.camera.position.z;
     }
-    // Snow, the Christmas garland and molotov flames keep animating even while
-    // the match is paused.
+    // Snow, festive lights, fireworks and molotov flames keep animating even
+    // while the match is paused.
     this.updateSnowfall(dt);
+    this.updateFestiveGarlands(dt);
     this.updateChristmasTree(dt);
+    this.updateFireworks(dt);
     this.updateMolotovFlames(dt);
     this.updateMinimap(dt);
     if (!this.destroyed) {
