@@ -1,8 +1,10 @@
 import './style.css';
 import { ArenaGame } from './game.js';
 import {
+  ARSENAL_ORDER,
   CASE_DEFINITIONS,
   DEFAULT_TEAM_NAMES,
+  MOLOTOV,
   MODES,
   SKINS,
   WEAPONS,
@@ -79,7 +81,7 @@ function loadProfile() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!saved || typeof saved !== 'object') return fallback;
     const owned = Array.isArray(saved.ownedWeapons)
-      ? saved.ownedWeapons.filter((id) => WEAPONS[id])
+      ? saved.ownedWeapons.filter((id) => WEAPON_ORDER.includes(id))
       : ['pistol'];
     if (!owned.includes('pistol')) owned.unshift('pistol');
     const uniqueOwned = [...new Set(owned)];
@@ -101,7 +103,9 @@ function loadProfile() {
       level: Number.isFinite(Number(saved.level)) ? Math.max(1, Math.floor(Number(saved.level))) : fallback.level,
       credits: Number.isFinite(Number(saved.credits)) ? Math.max(0, Math.floor(Number(saved.credits))) : fallback.credits,
       ownedWeapons: uniqueOwned,
-      selectedWeapon: uniqueOwned.includes(saved.selectedWeapon) ? saved.selectedWeapon : 'pistol',
+      selectedWeapon: uniqueOwned.includes(saved.selectedWeapon) || saved.selectedWeapon === 'molotov'
+        ? saved.selectedWeapon
+        : 'pistol',
       skins: uniqueSkins,
       selectedSkins,
       teamNames: normalizeTeamNames(saved.teamNames),
@@ -116,6 +120,26 @@ function loadProfile() {
 }
 
 let profile = loadProfile();
+
+function isWeaponOwned(id) {
+  // The molotov is a match consumable, not a purchased firearm. It stays in
+  // the arsenal without changing the admin arsenal counter or shop balance.
+  return id === 'molotov' || profile.ownedWeapons.includes(id);
+}
+
+function showcaseStatsTemplate(weapon) {
+  if (weapon.throwable) {
+    return `<span>ЗАПАС <strong>${MOLOTOV.count}</strong></span><span>БРОСОК <strong>ЛКМ</strong></span>`;
+  }
+  return `<span>УРОН <strong>${weapon.damage}</strong></span><span>ОБОЙМА <strong>${weapon.magazine}</strong></span>`;
+}
+
+function weaponCardStatsTemplate(weapon) {
+  if (weapon.throwable) {
+    return `<span>Запас <strong>${MOLOTOV.count}</strong></span><span>Бросок <strong>ЛКМ</strong></span><span>Тип <strong>Огонь</strong></span>`;
+  }
+  return `<span>Урон <strong>${weapon.damage}</strong></span><span>Обойма <strong>${weapon.magazine}</strong></span><span>Запас <strong>${weapon.reserve}</strong></span>`;
+}
 
 function canAccessAdmin() {
   return profile.level >= ADMIN_LEVEL_REQUIRED;
@@ -381,7 +405,7 @@ function mainMenuTemplate() {
           <div class="menu-button-grid">
             <button class="button secondary" data-action="shop">Магазин</button>
             <button class="button secondary" data-action="inventory">Инвентарь</button>
-            <button class="button secondary menu-switch-weapon" data-action="switch-weapon">Смена купленного оружия</button>
+            <button class="button secondary menu-switch-weapon" data-action="switch-weapon">Смена оружия и молотова</button>
             <button class="button secondary" data-action="cases">Кейсы</button>
             <button class="button secondary" data-action="settings">Настройки</button>
             ${canAccessAdmin() ? '<button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>' : ''}
@@ -400,10 +424,9 @@ function mainMenuTemplate() {
           <div class="menu-showcase-copy">
             <div class="eyebrow">ТЕКУЩИЙ ЗАГРУЗ</div>
             <h2>${currentWeapon.name}</h2>
-            <p>${currentSkin ? currentSkin.name : 'Стандартный скин'}</p>
+            <p>${currentWeapon.throwable ? `Запас: ${MOLOTOV.count} шт. на раунд` : currentSkin ? currentSkin.name : 'Стандартный скин'}</p>
             <div class="menu-showcase-stats">
-              <span>УРОН <strong>${currentWeapon.damage}</strong></span>
-              <span>ОБОЙМА <strong>${currentWeapon.magazine}</strong></span>
+              ${showcaseStatsTemplate(currentWeapon)}
             </div>
           </div>
           <div class="menu-profile" role="group" aria-label="Профиль игрока">
@@ -589,10 +612,10 @@ function showShop() {
     shopPreviewWeapon = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
   }
   const previewWeapon = WEAPONS[shopPreviewWeapon];
-  const previewOwned = profile.ownedWeapons.includes(shopPreviewWeapon);
+  const previewOwned = isWeaponOwned(shopPreviewWeapon);
   const previewSelected = profile.selectedWeapon === shopPreviewWeapon;
   const previewLabel = previewSelected ? 'Выбрано' : previewOwned ? 'Выбрать' : `Купить · ${previewWeapon.price} кр.`;
-  const previewTabs = WEAPON_ORDER.map((id) => {
+  const previewTabs = ARSENAL_ORDER.map((id) => {
     const weapon = WEAPONS[id];
     const active = id === shopPreviewWeapon;
     return `<button type="button" class="shop-preview-tab ${active ? 'active' : ''}" style="--card-color:${weapon.cssColor}" data-action="shop-preview" data-weapon="${id}" aria-pressed="${active}">${weaponIcon(id)}<span>${weapon.shortName}</span></button>`;
@@ -621,11 +644,10 @@ function showShop() {
             <h2>${previewWeapon.name}</h2>
             <p>${previewWeapon.description}</p>
             <div class="menu-showcase-stats">
-              <span>УРОН <strong>${previewWeapon.damage}</strong></span>
-              <span>ОБОЙМА <strong>${previewWeapon.magazine}</strong></span>
+              ${showcaseStatsTemplate(previewWeapon)}
             </div>
             <div class="shop-showcase-purchase">
-              <span class="shop-showcase-price">${previewOwned ? 'УЖЕ В ИНВЕНТАРЕ' : `${previewWeapon.price} КРЕДИТОВ`}</span>
+              <span class="shop-showcase-price">${previewWeapon.throwable ? `${MOLOTOV.count} ШТ. В МАТЧЕ` : previewOwned ? 'УЖЕ В ИНВЕНТАРЕ' : `${previewWeapon.price} КРЕДИТОВ`}</span>
               <button class="button ${previewOwned ? 'secondary' : 'primary'} shop-showcase-buy" data-action="shop-preview-buy" data-weapon="${shopPreviewWeapon}" ${previewSelected ? 'disabled' : ''}>${previewLabel}</button>
             </div>
           </div>
@@ -639,7 +661,7 @@ function showShop() {
 function buyOrSelectWeapon(id) {
   if (!WEAPONS[id]) return;
   shopPreviewWeapon = id;
-  if (profile.ownedWeapons.includes(id)) {
+  if (isWeaponOwned(id)) {
     profile.selectedWeapon = id;
     shopMessage = `Оружие выбрано: ${WEAPONS[id].name}`;
   } else {
@@ -658,7 +680,7 @@ function buyOrSelectWeapon(id) {
 }
 
 function showInventory() {
-  const ownedWeaponIds = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id));
+  const ownedWeaponIds = ARSENAL_ORDER.filter((id) => isWeaponOwned(id));
   const ownedSkins = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id));
   const currentWeaponId = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
   const currentWeapon = WEAPONS[currentWeaponId];
@@ -684,18 +706,16 @@ function showInventory() {
           <h3 class="collection-card-title">${weapon.name}</h3>
           <p class="weapon-card-description">${weapon.description}</p>
           <div class="weapon-card-stats">
-            <span>Урон <strong>${weapon.damage}</strong></span>
-            <span>Обойма <strong>${weapon.magazine}</strong></span>
-            <span>Запас <strong>${weapon.reserve}</strong></span>
+            ${weaponCardStatsTemplate(weapon)}
           </div>
-          <p class="inventory-card-skin">Скин: <strong>${activeSkin?.name || 'Стандартный'}</strong></p>
+          <p class="inventory-card-skin">${weapon.throwable ? `Запас: <strong>${MOLOTOV.count} шт. на раунд</strong>` : `Скин: <strong>${activeSkin?.name || 'Стандартный'}</strong>`}</p>
           <button class="button small collection-card-button ${selected ? 'primary' : 'secondary'}" data-action="equip-weapon" data-weapon="${id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${selected ? 'Экипировано' : 'Экипировать'}</button>
         </div>
       </article>`;
   }).join('');
   const skinCards = ownedSkins.map((skin) => {
     const weapon = WEAPONS[skin.weapon];
-    const canEquip = profile.ownedWeapons.includes(skin.weapon);
+    const canEquip = isWeaponOwned(skin.weapon);
     const equipped = profile.selectedSkins[skin.weapon] === skin.id;
     const label = equipped ? 'Экипировано' : canEquip ? 'Экипировать' : `Нужно ${weapon.shortName}`;
     return `
@@ -731,16 +751,15 @@ function showInventory() {
         <div class="inventory-loadout-copy">
           <div class="eyebrow">ТЕКУЩИЙ ЗАГРУЗ</div>
           <h2>${currentWeapon.name}</h2>
-          <p>${currentSkin ? `Скин: ${currentSkin.name}` : 'Стандартный скин'}</p>
+          <p>${currentWeapon.throwable ? `Запас: ${MOLOTOV.count} шт. на раунд` : currentSkin ? `Скин: ${currentSkin.name}` : 'Стандартный скин'}</p>
         </div>
         <div class="inventory-loadout-stats">
-          <span>УРОН <strong>${currentWeapon.damage}</strong></span>
-          <span>ОБОЙМА <strong>${currentWeapon.magazine}</strong></span>
+          ${showcaseStatsTemplate(currentWeapon)}
         </div>
       </section>
       <div class="inventory-section-heading">
         <h2 class="section-title">ОРУЖИЕ</h2>
-        <span>${ownedWeaponIds.length} из ${WEAPON_ORDER.length}</span>
+        <span>${ownedWeaponIds.length} из ${ARSENAL_ORDER.length}</span>
       </div>
       <div class="inventory-list weapon-grid">${weaponCards || '<div class="inventory-empty">Оружия пока нет.</div>'}</div>
       <div class="inventory-section-heading">
@@ -758,14 +777,14 @@ function showInventory() {
 }
 
 function equipWeapon(id) {
-  if (!profile.ownedWeapons.includes(id) || !WEAPONS[id]) return;
+  if (!isWeaponOwned(id) || !WEAPONS[id]) return;
   profile.selectedWeapon = id;
   saveProfile();
   showInventory();
 }
 
 function switchPurchasedWeapon() {
-  const ownedWeaponIds = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id));
+  const ownedWeaponIds = ARSENAL_ORDER.filter((id) => isWeaponOwned(id));
   if (ownedWeaponIds.length < 2) {
     const currentWeapon = WEAPONS[profile.selectedWeapon] || WEAPONS.pistol;
     showMainMenu(`Куплено только: ${currentWeapon.name}. Купите другое оружие в магазине.`);
@@ -780,7 +799,7 @@ function switchPurchasedWeapon() {
 
 function equipSkin(id) {
   const skin = SKINS[id];
-  if (!skin || !profile.skins.includes(id) || !profile.ownedWeapons.includes(skin.weapon)) return;
+  if (!skin || !profile.skins.includes(id) || !isWeaponOwned(skin.weapon)) return;
   profile.selectedSkins[skin.weapon] = id;
   profile.selectedWeapon = skin.weapon;
   saveProfile();
@@ -834,7 +853,7 @@ function openCase(caseId) {
 
 function showCaseResult(caseDefinition, rewardId, duplicate, refund) {
   const reward = SKINS[rewardId];
-  const canEquip = profile.ownedWeapons.includes(reward.weapon);
+  const canEquip = isWeaponOwned(reward.weapon);
   const rewardNote = duplicate
     ? `Дубль обменян на +${refund} кредитов.`
     : canEquip
@@ -1015,7 +1034,7 @@ function updateAdminWeaponPreview(weaponId) {
 
 function showAdmin() {
   if (!canAccessAdmin()) return;
-  const selectedWeapon = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
+  const selectedWeapon = WEAPON_ORDER.includes(profile.selectedWeapon) ? profile.selectedWeapon : 'pistol';
   const weaponOptions = WEAPON_ORDER.map((id) => {
     const weapon = WEAPONS[id];
     return `<option value="${id}" ${id === selectedWeapon ? 'selected' : ''}>${escapeHtml(weapon.name)}</option>`;
@@ -1322,13 +1341,14 @@ function updateWeaponSlots(data) {
     }));
   }
   for (const item of hud.weaponSlots.children) {
-    item.classList.toggle('is-active', !data.molotovEquipped && item.dataset.weapon === data.currentWeapon);
+    const activeWeapon = data.molotovEquipped ? 'molotov' : data.currentWeapon;
+    item.classList.toggle('is-active', item.dataset.weapon === activeWeapon);
   }
   if (hud.weaponSwitch) {
     hud.weaponSwitch.disabled = !data.canSwitchWeapon;
     hud.weaponSwitch.title = data.canSwitchWeapon
-      ? 'Сменить купленное оружие · колесо мыши'
-      : 'Доступно в матче при наличии нескольких купленных оружий';
+      ? 'Сменить оружие или молотова · колесо мыши'
+      : 'Доступно в матче при наличии нескольких предметов';
   }
 }
 

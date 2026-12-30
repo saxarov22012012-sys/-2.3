@@ -251,7 +251,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .shop-showcase-purchase { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
 .shop-showcase-price { color: var(--orange); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .shop-showcase-buy { min-width: 180px; }
-.shop-preview-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.shop-preview-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 .shop-preview-tab { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: rgba(7, 16, 28, 0.72); cursor: pointer; font: inherit; text-align: left; transition: color 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease; }
 .shop-preview-tab svg { flex: 0 0 auto; width: 48px; height: 24px; color: var(--card-color); }
 .shop-preview-tab span { overflow: hidden; font-size: 12px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }

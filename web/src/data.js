@@ -1,3 +1,12 @@
+export const MOLOTOV = {
+  count: 2,
+  speed: 11,
+  lift: 4.2,
+  radius: 2.2,
+  duration: 8,
+  damageTick: 0.5,
+};
+
 export const WEAPONS = {
   pistol: {
     name: 'Пистолет P-20',
@@ -57,6 +66,22 @@ export const WEAPONS = {
     color: 0x65dda4,
     cssColor: '#65dda4',
   },
+  molotov: {
+    name: 'Молотов',
+    shortName: 'МОЛОТОВ',
+    description: 'Зажигательная смесь: ЛКМ — бросок, G или 4 — выбор.',
+    damage: 0,
+    rate: 0.65,
+    magazine: MOLOTOV.count,
+    reserve: 0,
+    spread: 0,
+    price: 0,
+    automatic: false,
+    throwable: true,
+    type: 'ГРАНАТА',
+    color: 0xff8a3d,
+    cssColor: '#ff8a3d',
+  },
 };
 
 export const MODES = {
@@ -86,7 +111,10 @@ export const MODES = {
 };
 
 export const ARMS_SEQUENCE = ['pistol', 'smg', 'rifle'];
+// Firearms keep their original order for number keys, bots and admin tools.
+// The molotov is always available as a separate throwable in the arsenal.
 export const WEAPON_ORDER = ['pistol', 'smg', 'rifle', 'shotgun'];
+export const ARSENAL_ORDER = [...WEAPON_ORDER, 'molotov'];
 
 export const DEFAULT_TEAM_NAMES = Object.freeze({
   blue: 'Спецназ',
@@ -120,6 +148,22 @@ export const SKINS = {
     id: 'pistol-gold', name: 'Золотой P-20', weapon: 'pistol', rarity: 'rare', rarityName: 'Редкий',
     color: 0xf2c14e, cssColor: '#f2c14e',
   },
+  'pistol-strike': {
+    id: 'pistol-strike', name: 'Красный удар P-20', weapon: 'pistol', rarity: 'rare', rarityName: 'Редкий',
+    color: 0xff5d5d, cssColor: '#ff5d5d',
+  },
+  'pistol-frost': {
+    id: 'pistol-frost', name: 'Мороз P-20', weapon: 'pistol', rarity: 'epic', rarityName: 'Эпический',
+    color: 0x8ed8ff, cssColor: '#8ed8ff',
+  },
+  'pistol-phantom': {
+    id: 'pistol-phantom', name: 'Призрак P-20', weapon: 'pistol', rarity: 'epic', rarityName: 'Эпический',
+    color: 0xb28cff, cssColor: '#b28cff',
+  },
+  'smg-standard': {
+    id: 'smg-standard', name: 'Стандарт SMG-9', weapon: 'smg', rarity: 'common', rarityName: 'Базовый',
+    color: 0x8fa8bd, cssColor: '#8fa8bd',
+  },
   'smg-neon': {
     id: 'smg-neon', name: 'Неоновый SMG', weapon: 'smg', rarity: 'rare', rarityName: 'Редкий',
     color: 0x4dbbf2, cssColor: '#4dbbf2',
@@ -127,6 +171,18 @@ export const SKINS = {
   'smg-viper': {
     id: 'smg-viper', name: 'Змеиный SMG', weapon: 'smg', rarity: 'epic', rarityName: 'Эпический',
     color: 0x65dda4, cssColor: '#65dda4',
+  },
+  'smg-crystal': {
+    id: 'smg-crystal', name: 'Хрустальный SMG', weapon: 'smg', rarity: 'rare', rarityName: 'Редкий',
+    color: 0xc4f5ff, cssColor: '#c4f5ff',
+  },
+  'smg-phantom': {
+    id: 'smg-phantom', name: 'Призрак SMG', weapon: 'smg', rarity: 'epic', rarityName: 'Эпический',
+    color: 0xb28cff, cssColor: '#b28cff',
+  },
+  'rifle-standard': {
+    id: 'rifle-standard', name: 'Стандарт AR-7', weapon: 'rifle', rarity: 'common', rarityName: 'Базовый',
+    color: 0xb6c2cc, cssColor: '#b6c2cc',
   },
   'rifle-sunset': {
     id: 'rifle-sunset', name: 'Закат AR-7', weapon: 'rifle', rarity: 'rare', rarityName: 'Редкий',
@@ -136,18 +192,54 @@ export const SKINS = {
     id: 'rifle-phantom', name: 'Призрак AR-7', weapon: 'rifle', rarity: 'epic', rarityName: 'Эпический',
     color: 0xb28cff, cssColor: '#b28cff',
   },
+  'rifle-crystal': {
+    id: 'rifle-crystal', name: 'Хрусталь AR-7', weapon: 'rifle', rarity: 'rare', rarityName: 'Редкий',
+    color: 0x70e1ff, cssColor: '#70e1ff',
+  },
+  'rifle-ash': {
+    id: 'rifle-ash', name: 'Пепел AR-7', weapon: 'rifle', rarity: 'epic', rarityName: 'Эпический',
+    color: 0xff6b4a, cssColor: '#ff6b4a',
+  },
+  'shotgun-standard': {
+    id: 'shotgun-standard', name: 'Стандарт SG-12', weapon: 'shotgun', rarity: 'common', rarityName: 'Базовый',
+    color: 0xa8b8c4, cssColor: '#a8b8c4',
+  },
+  'shotgun-gold': {
+    id: 'shotgun-gold', name: 'Золотой SG-12', weapon: 'shotgun', rarity: 'rare', rarityName: 'Редкий',
+    color: 0xf2c14e, cssColor: '#f2c14e',
+  },
+  'shotgun-viper': {
+    id: 'shotgun-viper', name: 'Змеиный SG-12', weapon: 'shotgun', rarity: 'epic', rarityName: 'Эпический',
+    color: 0x65dda4, cssColor: '#65dda4',
+  },
+  'shotgun-frost': {
+    id: 'shotgun-frost', name: 'Мороз SG-12', weapon: 'shotgun', rarity: 'rare', rarityName: 'Редкий',
+    color: 0x8ed8ff, cssColor: '#8ed8ff',
+  },
+  'shotgun-phantom': {
+    id: 'shotgun-phantom', name: 'Призрак SG-12', weapon: 'shotgun', rarity: 'epic', rarityName: 'Эпический',
+    color: 0xb28cff, cssColor: '#b28cff',
+  },
 };
 
 export const CASE_DEFINITIONS = [
   {
     id: 'dust-case', name: 'Песчаный кейс', price: 400,
     description: 'Классические скины для вашей арены.',
-    rewards: ['pistol-gold', 'smg-neon', 'rifle-sunset'],
+    rewards: [
+      'pistol-standard', 'pistol-gold', 'pistol-strike',
+      'smg-standard', 'smg-neon', 'smg-viper',
+      'rifle-standard', 'rifle-sunset', 'rifle-phantom', 'shotgun-standard',
+    ],
   },
   {
     id: 'elite-case', name: 'Элитный кейс', price: 900,
     description: 'Шанс получить эпический скин.',
-    rewards: ['pistol-gold', 'smg-viper', 'rifle-phantom'],
+    rewards: [
+      'pistol-frost', 'pistol-phantom', 'smg-crystal', 'smg-phantom',
+      'rifle-crystal', 'rifle-ash', 'shotgun-gold', 'shotgun-viper',
+      'shotgun-frost', 'shotgun-phantom',
+    ],
   },
 ];
 
