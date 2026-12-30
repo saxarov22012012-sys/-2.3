@@ -606,13 +606,22 @@ function buyOrSelectWeapon(id) {
 }
 
 function showInventory() {
-  const weaponCards = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id)).map((id) => {
+  const ownedWeaponIds = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id));
+  const ownedSkins = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id));
+  const currentWeaponId = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
+  const currentWeapon = WEAPONS[currentWeaponId];
+  const currentSkin = SKINS[profile.selectedSkins[currentWeaponId]]
+    || Object.values(SKINS).find((skin) => skin.weapon === currentWeaponId && skin.default);
+  const weaponCards = ownedWeaponIds.map((id) => {
     const weapon = WEAPONS[id];
     const selected = profile.selectedWeapon === id;
+    const activeSkin = SKINS[profile.selectedSkins[id]]
+      || Object.values(SKINS).find((skin) => skin.weapon === id && skin.default);
     return `
       <article class="inventory-card weapon-card collection-card ${selected ? 'equipped' : ''}" style="--card-color:${weapon.cssColor}" data-weapon-card="${id}">
-        <div class="collection-card-art" aria-hidden="true">
+        <div class="collection-card-art inventory-card-art" aria-hidden="true">
           <span class="collection-card-art-weapon">${weapon.shortName}</span>
+          ${selected ? '<span class="inventory-equipped-badge">В загрузе</span>' : ''}
         </div>
         <div class="collection-card-content">
           <div class="collection-card-meta">
@@ -624,12 +633,14 @@ function showInventory() {
           <div class="weapon-card-stats">
             <span>Урон <strong>${weapon.damage}</strong></span>
             <span>Обойма <strong>${weapon.magazine}</strong></span>
+            <span>Запас <strong>${weapon.reserve}</strong></span>
           </div>
+          <p class="inventory-card-skin">Скин: <strong>${activeSkin?.name || 'Стандартный'}</strong></p>
           <button class="button small collection-card-button ${selected ? 'primary' : 'secondary'}" data-action="equip-weapon" data-weapon="${id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${selected ? 'Экипировано' : 'Экипировать'}</button>
         </div>
       </article>`;
   }).join('');
-  const skinCards = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id)).map((skin) => {
+  const skinCards = ownedSkins.map((skin) => {
     const weapon = WEAPONS[skin.weapon];
     const canEquip = profile.ownedWeapons.includes(skin.weapon);
     const equipped = profile.selectedSkins[skin.weapon] === skin.id;
@@ -637,31 +648,53 @@ function showInventory() {
     return `
       <article class="inventory-card skin-card collection-card ${equipped ? 'equipped' : ''}" style="--card-color:${skin.cssColor}" data-skin-card="${skin.id}">
         <div class="skin-card-art collection-card-art" aria-hidden="true">
+          <span class="skin-card-swatch"></span>
           <span class="skin-card-art-weapon collection-card-art-weapon">${weapon.shortName}</span>
         </div>
         <div class="skin-card-content collection-card-content">
           <div class="skin-card-meta collection-card-meta">
             <span class="rarity-badge ${skin.rarity}">${skin.rarityName}</span>
-            <span class="skin-card-weapon collection-card-weapon">${weapon.name}</span>
+            <span class="skin-card-weapon collection-card-weapon">${weapon.shortName}</span>
           </div>
           <h3 class="collection-card-title">${skin.name}</h3>
+          <p class="skin-card-note">${canEquip ? 'Доступен для экипировки' : `Нужно ${weapon.shortName} в магазине`}</p>
           <button class="button small collection-card-button ${equipped ? 'primary' : 'secondary'}" data-action="equip-skin" data-skin="${skin.id}" aria-pressed="${equipped}" ${!canEquip || equipped ? 'disabled' : ''}>${label}</button>
         </div>
       </article>`;
   }).join('');
   showMenu(`
-    <div class="menu-shell">
+    <div class="menu-shell inventory-shell">
       <div class="topline"></div>
-      <div class="page-header shop-heading">
+      <div class="page-header inventory-header">
         <div><div class="eyebrow">Counter Strike 2.33 / КОЛЛЕКЦИЯ</div><h1>ИНВЕНТАРЬ</h1><p>Выбери оружие и скин для следующего матча.</p></div>
-        <div class="shop-balance">${profile.ownedWeapons.length} оружия · ${profile.skins.length} скинов</div>
+        <div class="inventory-balance"><span>БАЛАНС</span><strong>${profile.credits} кр.</strong></div>
       </div>
-      <h2 class="section-title">ОРУЖИЕ</h2>
-      <div class="inventory-list weapon-grid">${weaponCards}</div>
-      <h2 class="section-title">СКИНЫ</h2>
+      <section class="inventory-loadout" style="--card-color:${currentWeapon.cssColor}" aria-label="Текущий загруз">
+        <div class="inventory-loadout-art" aria-hidden="true"><span class="collection-card-art-weapon">${currentWeapon.shortName}</span></div>
+        <div class="inventory-loadout-copy">
+          <div class="eyebrow">ТЕКУЩИЙ ЗАГРУЗ</div>
+          <h2>${currentWeapon.name}</h2>
+          <p>${currentSkin ? `Скин: ${currentSkin.name}` : 'Стандартный скин'}</p>
+        </div>
+        <div class="inventory-loadout-stats">
+          <span>УРОН <strong>${currentWeapon.damage}</strong></span>
+          <span>ОБОЙМА <strong>${currentWeapon.magazine}</strong></span>
+        </div>
+      </section>
+      <div class="inventory-section-heading">
+        <h2 class="section-title">ОРУЖИЕ</h2>
+        <span>${ownedWeaponIds.length} из ${WEAPON_ORDER.length}</span>
+      </div>
+      <div class="inventory-list weapon-grid">${weaponCards || '<div class="inventory-empty">Оружия пока нет.</div>'}</div>
+      <div class="inventory-section-heading">
+        <h2 class="section-title">СКИНЫ</h2>
+        <span>${ownedSkins.length} в коллекции</span>
+      </div>
       <div class="skin-grid">${skinCards || '<div class="inventory-empty">Скинов пока нет. Откройте кейс, чтобы пополнить коллекцию.</div>'}</div>
+      <p class="inventory-note">Экипированное оружие и скин будут использоваться в следующем матче.</p>
       <div class="result-actions back-actions">
         <button class="button secondary" data-action="menu">← Назад</button>
+        <button class="button secondary" data-action="shop">Магазин оружия</button>
         <button class="button primary" data-action="cases">Открыть кейсы</button>
       </div>
     </div>`, 'inventory');

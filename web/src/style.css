@@ -305,8 +305,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .collection-card .button:disabled { opacity: 0.65; }
 .weapon-type-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 9px; border: 1px solid var(--card-color); border-radius: 999px; color: var(--card-color); background: rgba(255, 255, 255, 0.04); font-size: 11px; font-weight: 750; letter-spacing: 0.06em; }
 .weapon-card-description { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
-.weapon-card-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.weapon-card-stats span { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.weapon-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.weapon-card-stats span { display: grid; gap: 3px; padding: 8px 10px; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
 .weapon-card-stats strong { color: var(--card-color); font-size: 15px; }
 .weapon-card {
   border-radius: 20px;
@@ -337,6 +337,41 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .weapon-card .collection-card-button { border-color: var(--card-color); color: var(--card-color); background: rgba(255, 255, 255, 0.04); }
 .weapon-card .collection-card-button.primary { color: #07101d; background: var(--card-color); }
 .weapon-card .collection-card-button:not(:disabled):hover { color: #07101d; background: var(--card-color); }
+.inventory-header { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
+.inventory-balance { display: grid; gap: 4px; color: var(--orange); text-align: right; white-space: nowrap; }
+.inventory-balance span { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: 0.12em; }
+.inventory-balance strong { font-size: 23px; }
+.inventory-loadout {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: center;
+  max-width: 1050px;
+  margin: 0 0 28px;
+  padding: 18px;
+  background: linear-gradient(120deg, rgba(25, 42, 61, 0.96), rgba(7, 16, 28, 0.96));
+  border: 1px solid var(--card-color);
+  border-radius: 18px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.inventory-loadout-art { position: relative; height: 104px; overflow: hidden; background: radial-gradient(circle at 70% 20%, var(--card-color), transparent 58%), #0a1726; border: 1px solid var(--line); border-radius: 12px; }
+.inventory-loadout-art .collection-card-art-weapon { left: 16px; bottom: 15px; font-size: 32px; }
+.inventory-loadout-copy { min-width: 0; }
+.inventory-loadout-copy .eyebrow { margin-bottom: 7px; color: var(--card-color); }
+.inventory-loadout-copy h2 { margin: 0 0 7px; color: var(--card-color); font-size: 25px; line-height: 1.15; }
+.inventory-loadout-copy p { margin: 0; color: var(--muted); font-size: 14px; }
+.inventory-loadout-stats { display: grid; grid-template-columns: repeat(2, minmax(90px, 1fr)); gap: 8px; }
+.inventory-loadout-stats span { display: grid; gap: 5px; padding: 10px 12px; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); border-radius: 9px; font-size: 10px; letter-spacing: 0.08em; }
+.inventory-loadout-stats strong { color: var(--card-color); font-size: 22px; letter-spacing: 0; }
+.inventory-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1050px; margin: 26px 0 14px; }
+.inventory-section-heading .section-title { margin: 0; }
+.inventory-section-heading > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.inventory-equipped-badge { position: absolute; z-index: 2; top: 14px; right: 14px; padding: 5px 9px; color: #07101d; background: var(--card-color); border-radius: 999px; font-size: 10px; font-weight: 850; letter-spacing: 0.06em; text-transform: uppercase; }
+.inventory-card-skin, .skin-card-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.inventory-card-skin strong { color: var(--card-color); font-weight: 650; }
+.skin-card-swatch { position: absolute; z-index: 1; top: 50%; right: 24px; width: 66px; height: 66px; transform: translateY(-50%) rotate(8deg); background: var(--card-color); border: 2px solid rgba(255, 255, 255, 0.35); border-radius: 16px; box-shadow: 0 0 24px var(--card-color), inset 0 0 0 5px rgba(0, 0, 0, 0.14); }
+.skin-card-art .collection-card-art-weapon { font-size: 32px; }
+.inventory-note { max-width: 1050px; margin: 24px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .inventory-empty { grid-column: 1 / -1; padding: 24px; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
 .back-actions { margin-top: 28px; }
 .case-card { display: grid; grid-template-columns: 1fr 210px; gap: 24px; align-items: center; padding: 24px; background: linear-gradient(120deg, rgba(38, 47, 54, 0.96), var(--panel)); border: 1px solid rgba(220, 184, 116, 0.35); border-radius: 14px; }
@@ -576,8 +611,15 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .topline { height: 64px; margin: -28px -24px 18px; }
   .brand-row { display: block; }
   .version { display: block; margin-top: 18px; }
-  .shop-heading { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .shop-heading, .inventory-header { flex-direction: column; align-items: flex-start; gap: 12px; }
   .shop-balance { white-space: normal; font-size: 18px; }
+  .inventory-balance { text-align: left; white-space: normal; }
+  .inventory-loadout { grid-template-columns: 110px minmax(0, 1fr); gap: 14px; padding: 14px; }
+  .inventory-loadout-art { height: 92px; }
+  .inventory-loadout-copy h2 { font-size: 21px; }
+  .inventory-loadout-stats { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-section-heading { margin-top: 22px; }
+  .skin-card-swatch { right: 18px; width: 54px; height: 54px; }
   .menu-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0; }
   .menu-actions .button { min-height: 54px; }
   .mode-card { grid-template-columns: 1fr; gap: 16px; }
@@ -674,6 +716,14 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
 @media (max-width: 360px) {
   .hud-health-value { font-size: 20px; }
   .hud-ammo-value { font-size: 16px; }
+  .inventory-loadout { grid-template-columns: 1fr; }
+  .inventory-loadout-art { height: 84px; }
+  .inventory-loadout-copy h2 { font-size: 21px; }
+  .inventory-loadout-stats { grid-column: auto; }
+  .weapon-card-stats span { padding: 7px 6px; font-size: 10px; }
+  .inventory-section-heading { align-items: flex-start; }
+  .inventory-section-heading > span { font-size: 10px; }
+  .back-actions .button { width: 100%; }
 }
 
 /* Keep the circular map clear of the match HUD on small screens. */
