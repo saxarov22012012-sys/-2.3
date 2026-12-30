@@ -18,15 +18,18 @@ The game only redistributes these four files from the free CC0 sample pack. It d
 
 # Weapon models
 
-The first-person weapon models are lightweight GLB files from the **Arsenal pack by Sint.fyi**:
+The first-person firearm models are full GLB files from the **Arsenal pack by Sint.fyi**:
 
-- `weapon-pistol.glb` ← `compact-pistol.lite.glb`
-- `weapon-smg.glb` ← `compact-submachine-gun.lite.glb`
-- `weapon-rifle.glb` ← `tactical-carbine.lite.glb`
+- `weapon-pistol.glb` ← `compact-pistol.glb`
+- `weapon-smg.glb` ← `drum-submachine-gun.glb`
+- `weapon-rifle.glb` ← `classic-assault-rifle.glb`
+- `weapon-shotgun.glb` ← `pump-shotgun.glb`
 
 Source: https://github.com/inhabitants/sint-3d
 License: **Creative Commons Attribution 4.0 International (CC BY 4.0)**.
 Attribution and change notice: `ARSENAL-ATTRIBUTION.txt`.
 License text: https://creativecommons.org/licenses/by/4.0/legalcode.txt
 
-The game normalizes their orientation and scale at runtime and applies skin tinting while retaining the source normal and metallic/roughness textures. All model and texture files are local; no remote runtime assets are required.
+The molotov is a separate local GLB, `molotov.glb`, adapted from **Molotov Cocktail** by **LiliumLetifer** through the Cam-Strike/Overbuilt project. Its source and CC BY 4.0 attribution are recorded in `ARSENAL-ATTRIBUTION.txt`.
+
+The game normalizes their orientation and scale at runtime and applies skin tinting to the firearms while retaining the source normal and metallic/roughness textures. The molotov keeps its source textures with scene-adjusted PBR materials and the game's animated flames. All model and texture files are local; no remote runtime assets are required.

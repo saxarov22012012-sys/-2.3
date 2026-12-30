@@ -4,19 +4,26 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import pistolUrl from './assets/models/weapon-pistol.glb?url';
 import smgUrl from './assets/models/weapon-smg.glb?url';
 import rifleUrl from './assets/models/weapon-rifle.glb?url';
+import shotgunUrl from './assets/models/weapon-shotgun.glb?url';
+import molotovUrl from './assets/models/molotov.glb?url';
 
 const sources = {
   pistol: pistolUrl,
   smg: smgUrl,
   rifle: rifleUrl,
+  shotgun: shotgunUrl,
+  molotov: molotovUrl,
 };
 
 // The Arsenal models point along +Z. Rotate them to the game's -Z forward axis,
-// then normalize them to a consistent first-person size.
+// then normalize them to a consistent first-person size. The molotov is upright
+// along Y and keeps its own proportions rather than being treated as a gun.
 const layouts = {
   pistol: { length: 0.95, y: -0.12, z: -0.25 },
   smg: { length: 1.25, y: -0.12, z: -0.33 },
   rifle: { length: 1.80, y: -0.12, z: -0.48 },
+  shotgun: { length: 1.85, y: -0.12, z: -0.50 },
+  molotov: { height: 0.90, y: 0.20, z: 0 },
 };
 
 const textureSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap', 'displacementMap', 'alphaMap'];
@@ -30,19 +37,24 @@ const skinMapFragment = `
 #endif
 `;
 
-function texturedMaterial(source, skinColor) {
+function texturedMaterial(source, skinColor = null) {
   const material = source.clone();
   for (const slot of textureSlots) {
     if (source[slot]) material[slot] = source[slot].clone();
   }
-  material.color.set(skinColor);
-  material.emissive?.set(skinColor);
-  if ('emissiveIntensity' in material) material.emissiveIntensity = 0.025;
   material.userData.taktikaOwnedTextureSlots = textureSlots.filter((slot) => source[slot]);
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', skinMapFragment);
-  };
-  material.customProgramCacheKey = () => 'taktika-weapon-skin-v1';
+
+  // Firearms retain their five existing skins. The molotov deliberately keeps
+  // its source bottle textures instead of being tinted like a gun.
+  if (skinColor !== null && skinColor !== undefined) {
+    material.color.set(skinColor);
+    material.emissive?.set(skinColor);
+    if ('emissiveIntensity' in material) material.emissiveIntensity = 0.025;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', skinMapFragment);
+    };
+    material.customProgramCacheKey = () => 'taktika-weapon-skin-v1';
+  }
   material.needsUpdate = true;
   return material;
 }
@@ -91,13 +103,16 @@ export class WeaponModelLibrary {
   async create(id, skinColor) {
     const gltf = await this.load(id);
     const layout = layouts[id];
+    const isMolotov = id === 'molotov';
     const asset = cloneSkeleton(gltf.scene);
-    asset.rotation.y = Math.PI;
+    asset.rotation.y = isMolotov ? 0 : Math.PI;
     asset.updateMatrixWorld(true);
 
     let bounds = new THREE.Box3().setFromObject(asset);
-    const sourceLength = bounds.getSize(new THREE.Vector3()).z;
-    const scale = layout.length / sourceLength;
+    const sourceSize = bounds.getSize(new THREE.Vector3());
+    const sourceExtent = isMolotov ? sourceSize.y : sourceSize.z;
+    const targetExtent = isMolotov ? layout.height : layout.length;
+    const scale = targetExtent / sourceExtent;
     asset.scale.setScalar(scale);
     asset.updateMatrixWorld(true);
     bounds = new THREE.Box3().setFromObject(asset);
@@ -131,7 +146,21 @@ export class WeaponModelLibrary {
       object.geometry = object.geometry.clone();
       const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
       object.material = sourceMaterials.map((material) => {
-        if (material?.map) return texturedMaterial(material, skinColor);
+        if (isMolotov || material?.map) {
+          const cloned = texturedMaterial(material, isMolotov ? null : skinColor);
+          if (isMolotov) {
+            // The source bottle was exported with a metallic PBR map. In this
+            // scene that makes the glass almost black; keep its texture detail
+            // but use a dielectric, lightly rough bottle surface instead.
+            cloned.metalness = 0;
+            cloned.roughness = 0.48;
+            cloned.color.set(0xffffff);
+            cloned.emissive?.set(0x4c6652);
+            if ('emissiveIntensity' in cloned) cloned.emissiveIntensity = 0.65;
+            cloned.needsUpdate = true;
+          }
+          return cloned;
+        }
         const role = materialRole(id, object.name || material?.name || '');
         return materials[role];
       });
@@ -148,8 +177,10 @@ export class WeaponModelLibrary {
     group.add(asset);
     group.updateMatrixWorld(true);
     bounds = new THREE.Box3().setFromObject(group);
-    const middle = bounds.getCenter(new THREE.Vector3());
-    group.userData.muzzleLocal = new THREE.Vector3(0, middle.y, bounds.min.z);
+    if (!isMolotov) {
+      const middle = bounds.getCenter(new THREE.Vector3());
+      group.userData.muzzleLocal = new THREE.Vector3(0, middle.y, bounds.min.z);
+    }
     return group;
   }
 }

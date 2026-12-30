@@ -181,9 +181,10 @@ const WEAPON_VIEWS = {
 // sight line centered for both while the detailed model is loading.
 const AIM_VIEWS = {
   pistol: { x: 0, y: -0.10, z: -0.72, detailedY: -0.111 },
-  smg: { x: 0, y: -0.153, z: -0.76, detailedY: -0.064 },
-  rifle: { x: 0, y: -0.175, z: -0.88, detailedY: -0.142 },
-  shotgun: { x: 0, y: -0.13, z: -0.84 },
+  smg: { x: 0, y: -0.153, z: -0.76, detailedY: -0.0212 },
+  rifle: { x: 0, y: -0.175, z: -0.88, detailedY: -0.1176 },
+  // Full GLB sights sit at a different height than the procedural fallback.
+  shotgun: { x: 0, y: -0.13, z: -0.84, detailedY: -0.0425 },
 };
 const BOT_WEAPON_IDS = ['pistol', 'smg', 'rifle'];
 const BOT_WEAPON_LAYOUTS = {
@@ -1802,6 +1803,8 @@ export class ArenaGame {
     const group = new THREE.Group();
     group.name = 'molotov-model';
     group.userData.isMolotov = true;
+    // Keep the procedural bottle as an immediately available fallback. The
+    // detailed GLB replaces only its parts; the animated flames stay intact.
     const glass = new THREE.MeshPhysicalMaterial({
       color: 0x4b8a68,
       roughness: 0.12,
@@ -1865,11 +1868,42 @@ export class ArenaGame {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const flameOuter = addMesh(new THREE.ConeGeometry(0.065, 0.22, 12), flameMaterial, 'molotov-flame-outer', [0, 0.58, 0]);
-    const flameInner = addMesh(new THREE.ConeGeometry(0.035, 0.14, 10), innerFlameMaterial, 'molotov-flame-inner', [0, 0.55, 0]);
+    const flameOuter = addMesh(new THREE.ConeGeometry(0.065, 0.22, 12), flameMaterial, 'molotov-flame-outer', [0, 0.75, 0]);
+    const flameInner = addMesh(new THREE.ConeGeometry(0.035, 0.14, 10), innerFlameMaterial, 'molotov-flame-inner', [0, 0.72, 0]);
+    // Flames stay at the root while the procedural bottle parts are replaced.
     group.userData.flameOuter = flameOuter;
     group.userData.flameInner = flameInner;
+    group.userData.molotovBottleParts = group.children.filter((child) => child !== flameOuter && child !== flameInner);
+    this.loadMolotovModel(group);
     return group;
+  }
+
+  async loadMolotovModel(root) {
+    const request = (root.userData.molotovLoadRequest || 0) + 1;
+    root.userData.molotovLoadRequest = request;
+    try {
+      const model = await this.weaponModels.create('molotov');
+      if (this.destroyed || root.userData.molotovDisposed || root.userData.molotovLoadRequest !== request) {
+        this.disposeObject(model);
+        return;
+      }
+      const fallbackParts = root.userData.molotovBottleParts || [];
+      if (fallbackParts.length) {
+        // Move the parts into a temporary owner so shared fallback materials
+        // are disposed once, while the public root keeps its original layout.
+        const fallback = new THREE.Group();
+        for (const part of fallbackParts) fallback.add(part);
+        this.disposeObject(fallback);
+      }
+      root.userData.molotovBottleParts = [];
+      model.name = 'molotov-detailed-model';
+      root.add(model);
+      root.userData.molotovDetailed = model;
+    } catch (error) {
+      if (!this.destroyed && !root.userData.molotovDisposed && root.userData.molotovLoadRequest === request) {
+        console.warn('Could not load the molotov model; keeping the procedural bottle.', error);
+      }
+    }
   }
 
   updateMolotovFlames(dt) {
@@ -2055,6 +2089,9 @@ export class ArenaGame {
   }
 
   disposeObject(root) {
+    // A molotov GLB can finish loading after its fallback has been disposed.
+    // Mark the root so that late load cannot attach a model to a dead object.
+    if (root.userData?.isMolotov) root.userData.molotovDisposed = true;
     const geometries = new Set();
     const materials = new Set();
     root.traverse((object) => {
