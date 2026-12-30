@@ -117,6 +117,8 @@ export function setupTouchControls(getGame) {
         game.startReload();
       } else if (action === 'inspect') {
         game.inspectWeapon();
+      } else if (action === 'weapon') {
+        game.cycleWeapon(1);
       } else if (action === 'interact') {
         game.interact();
       } else if (action === 'molotov') {

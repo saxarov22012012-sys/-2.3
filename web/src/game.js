@@ -4,6 +4,7 @@ import {
   ARMS_SEQUENCE,
   MODES,
   WEAPONS,
+  WEAPON_ORDER,
   getTeamName,
   getWeaponSkin,
   normalizeTeamNames,
@@ -416,11 +417,8 @@ export class ArenaGame {
       if (!event.repeat && event.code === 'KeyR') this.startReload();
       if (!event.repeat && event.code === 'KeyE') this.interact();
       if (!event.repeat && event.code === 'KeyF') this.inspectWeapon();
-      if (!event.repeat && event.code === 'Digit1') this.switchWeapon('pistol');
-      if (!event.repeat && event.code === 'Digit2') this.switchWeapon('smg');
-      if (!event.repeat && event.code === 'Digit3') this.switchWeapon('rifle');
-      if (!event.repeat && event.code === 'Digit5') this.switchWeapon('shotgun');
-      if (!event.repeat && (event.code === 'KeyG' || event.code === 'Digit4')) this.toggleMolotov();
+      if (!event.repeat && /^Digit[1-5]$/.test(event.code)) this.selectWeaponSlot(Number(event.code.slice(-1)));
+      if (!event.repeat && event.code === 'KeyG') this.toggleMolotov();
       this.keys[event.code] = true;
     });
     this.listen(window, 'keyup', (event) => {
@@ -461,9 +459,15 @@ export class ArenaGame {
     });
     this.listen(canvas, 'contextmenu', (event) => event.preventDefault());
     this.listen(canvas, 'wheel', (event) => {
-      if (!this.inspectActive) return;
+      if (!this.running || this.paused || this.destroyed || !this.player.alive) return;
+      if (this.inspectActive) {
+        event.preventDefault();
+        this.inspectZoom = THREE.MathUtils.clamp(this.inspectZoom + Math.sign(event.deltaY) * 0.08, 0.72, 1.35);
+        return;
+      }
+      if (event.deltaY === 0 || this.scoreboardVisible) return;
       event.preventDefault();
-      this.inspectZoom = THREE.MathUtils.clamp(this.inspectZoom + Math.sign(event.deltaY) * 0.08, 0.72, 1.35);
+      this.cycleWeapon(event.deltaY > 0 ? 1 : -1);
     }, { passive: false });
     this.listen(window, 'mouseup', (event) => {
       if (event.button === 0) {
@@ -1505,6 +1509,46 @@ export class ArenaGame {
     this.updateWeaponModel();
     this.showMessage(this.molotovEquipped ? 'Молотов выбран. ЛКМ — бросок' : WEAPONS[this.currentWeapon].name, 1.5);
     this.emitHud();
+  }
+
+  getOwnedWeaponIds() {
+    return WEAPON_ORDER.filter((weaponId) => this.ownedWeapons.includes(weaponId) && WEAPONS[weaponId]);
+  }
+
+  selectWeaponSlot(slot) {
+    const ownedWeapons = this.getOwnedWeaponIds();
+    const slotWeapon = ownedWeapons[slot - 1];
+    if (slotWeapon) {
+      this.switchWeapon(slotWeapon);
+      return;
+    }
+    // Keep the original fixed shortcuts working for profiles with fewer
+    // purchased weapons. Digit4 remains the molotov shortcut until a fourth
+    // owned weapon takes that slot; G is always available as well.
+    const legacyWeapon = { 1: 'pistol', 2: 'smg', 3: 'rifle', 5: 'shotgun' }[slot];
+    if (legacyWeapon) this.switchWeapon(legacyWeapon);
+    if (slot === 4) this.toggleMolotov();
+  }
+
+  cycleWeapon(direction = 1) {
+    if (!this.running || this.paused || !this.roundActive || !this.player.alive || this.mode === 'arms') return;
+    const ownedWeapons = this.getOwnedWeaponIds();
+    if (!ownedWeapons.length) return;
+    if (ownedWeapons.length === 1) {
+      if (this.molotovEquipped || this.currentWeapon !== ownedWeapons[0]) {
+        this.switchWeapon(ownedWeapons[0]);
+      } else {
+        this.showMessage(`Куплено только: ${WEAPONS[ownedWeapons[0]].name}`, 1.5);
+        this.emitHud();
+      }
+      return;
+    }
+    const currentIndex = ownedWeapons.indexOf(this.currentWeapon);
+    const step = direction < 0 ? -1 : 1;
+    const nextIndex = currentIndex < 0
+      ? (step > 0 ? 0 : ownedWeapons.length - 1)
+      : (currentIndex + step + ownedWeapons.length) % ownedWeapons.length;
+    this.switchWeapon(ownedWeapons[nextIndex]);
   }
 
   switchWeapon(weaponId) {
@@ -3293,6 +3337,7 @@ export class ArenaGame {
       ? (this.roundActive ? `РАУНД ${this.roundNumber}/${this.totalRounds}` : 'СЛЕДУЮЩИЙ РАУНД')
       : this.mode === 'arms' ? `ЭТАП ${this.armsStage + 1}/${ARMS_SEQUENCE.length}` : `ДО ${this.mode === 'duel' ? MODES.duel.scoreToWin : 20}`;
     const weapon = WEAPONS[this.currentWeapon];
+    const ownedWeaponIds = this.mode === 'arms' ? [] : this.getOwnedWeaponIds();
     return {
       mode: `${this.mapName} · ${MODES[this.mode].name}`,
       teamNames: { ...this.teamNames },
@@ -3302,6 +3347,14 @@ export class ArenaGame {
       health: Math.ceil(this.player.health),
       alive: this.player.alive,
       weapon: weapon.shortName,
+      currentWeapon: this.currentWeapon,
+      weaponSlots: ownedWeaponIds.map((weaponId, index) => ({
+        id: weaponId,
+        slot: index + 1,
+        name: WEAPONS[weaponId].shortName,
+      })),
+      canSwitchWeapon: this.mode !== 'arms' && ownedWeaponIds.length > 1
+        && this.roundActive && this.player.alive && !this.paused && !this.scoreboardVisible,
       ammo: this.reloading ? 'ПЕРЕЗАРЯДКА...' : `${this.ammo} / ${this.reserve}`,
       molotovs: this.molotovCount,
       molotovEquipped: this.molotovEquipped,
