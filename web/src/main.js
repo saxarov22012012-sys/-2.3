@@ -125,6 +125,8 @@ let shopMessage = '';
 let caseMessage = '';
 let adminMessage = '';
 let adminMessageType = 'success';
+let adminBalanceMessage = '';
+let adminBalanceMessageType = 'success';
 let notice = '';
 const backgroundMusic = new Audio(backgroundMusicUrl);
 backgroundMusic.loop = true;
@@ -883,14 +885,37 @@ function showSettings() {
   if (nicknameInput) nicknameInput.value = profile.nickname;
 }
 
-function setAdminMessage(message, type = 'success') {
-  adminMessage = message;
-  adminMessageType = type;
-  const element = menuScreen.querySelector('#admin-message');
+function setAdminMessage(message, type = 'success', target = 'weapon') {
+  const isBalance = target === 'balance';
+  if (isBalance) {
+    adminBalanceMessage = message;
+    adminBalanceMessageType = type;
+  } else {
+    adminMessage = message;
+    adminMessageType = type;
+  }
+  const element = menuScreen.querySelector(isBalance ? '#admin-balance-message' : '#admin-message');
   if (element) {
     element.textContent = message;
     element.className = `admin-message ${type}`;
   }
+}
+
+function normalizeAdminNickname(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function isAdminProfileNickname(value) {
+  return normalizeAdminNickname(value).toLocaleLowerCase() === normalizeAdminNickname(profile.nickname).toLocaleLowerCase();
+}
+
+function adminProfileSummaryTemplate() {
+  return `Текущий профиль: <strong>${escapeHtml(profile.nickname)}</strong> · баланс: ${profile.credits} кр. · в инвентаре: ${profile.ownedWeapons.length} оружия`;
+}
+
+function updateAdminProfileSummary() {
+  const summary = menuScreen.querySelector('.admin-profile-summary');
+  if (summary) summary.innerHTML = adminProfileSummaryTemplate();
 }
 
 function showAdmin() {
@@ -904,7 +929,7 @@ function showAdmin() {
       <div class="page-header">
         <div class="eyebrow">Counter Strike 2.33 / АДМИН</div>
         <h1>АДМИН-ПАНЕЛЬ</h1>
-        <p>Выдача оружия по нику игрока</p>
+        <p>Выдача оружия и баланса по нику игрока</p>
       </div>
       <section class="admin-card" aria-label="Выдача оружия">
         <div class="admin-card-heading">
@@ -922,7 +947,23 @@ function showAdmin() {
         <div id="admin-message" class="admin-message ${adminMessageType} ${adminMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminMessage)}</div>
         <div class="admin-note">Локальная панель: оружие выдаётся профилю, сохранённому в этом браузере.</div>
       </section>
-      <div class="admin-profile-summary">Текущий профиль: <strong>${escapeHtml(profile.nickname)}</strong> · в инвентаре: ${profile.ownedWeapons.length} оружия</div>
+      <section class="admin-card admin-balance-card" aria-label="Выдача баланса">
+        <div class="admin-card-heading">
+          <span class="admin-badge">LOCAL ADMIN</span>
+          <h2>Выдать баланс</h2>
+          <p>Укажите ник и количество кредитов. Сумма прибавится к текущему балансу.</p>
+        </div>
+        <form id="admin-balance-form" class="admin-form" novalidate>
+          <label for="admin-balance-nickname">Никнейм игрока</label>
+          <input id="admin-balance-nickname" name="nickname" type="text" maxlength="24" autocomplete="off" spellcheck="false" required value="${escapeHtml(profile.nickname)}" />
+          <label for="admin-balance-amount">Сумма кредитов</label>
+          <input id="admin-balance-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="1000" required />
+          <button class="button primary admin-balance-grant-button" type="submit">Выдать баланс</button>
+        </form>
+        <div id="admin-balance-message" class="admin-message ${adminBalanceMessageType} ${adminBalanceMessage ? '' : 'hidden'}" role="status">${escapeHtml(adminBalanceMessage)}</div>
+        <div class="admin-note">Баланс выдаётся тому же локальному профилю, который сохранён в этом браузере.</div>
+      </section>
+      <div class="admin-profile-summary">${adminProfileSummaryTemplate()}</div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'admin');
 }
@@ -930,7 +971,7 @@ function showAdmin() {
 function grantWeaponFromAdmin() {
   const form = menuScreen.querySelector('#admin-weapon-form');
   if (!form) return;
-  const nickname = form.elements.nickname.value.trim().replace(/\s+/g, ' ');
+  const nickname = normalizeAdminNickname(form.elements.nickname.value);
   const weaponId = form.elements.weapon.value;
   if (!nickname) {
     setAdminMessage('Введите никнейм игрока.', 'error');
@@ -940,8 +981,7 @@ function grantWeaponFromAdmin() {
     setAdminMessage('Выберите существующее оружие.', 'error');
     return;
   }
-  const normalizeNickname = (value) => value.trim().toLocaleLowerCase();
-  if (normalizeNickname(nickname) !== normalizeNickname(profile.nickname)) {
+  if (!isAdminProfileNickname(nickname)) {
     setAdminMessage(`Профиль «${nickname}» не найден на этом устройстве.`, 'error');
     return;
   }
@@ -950,11 +990,39 @@ function grantWeaponFromAdmin() {
   const alreadyOwned = profile.ownedWeapons.includes(weaponId);
   if (!alreadyOwned) profile.ownedWeapons.push(weaponId);
   saveProfile();
-  const summary = menuScreen.querySelector('.admin-profile-summary');
-  if (summary) summary.innerHTML = `Текущий профиль: <strong>${escapeHtml(profile.nickname)}</strong> · в инвентаре: ${profile.ownedWeapons.length} оружия`;
+  updateAdminProfileSummary();
   setAdminMessage(alreadyOwned
     ? `У никнейма ${profile.nickname} уже есть ${weapon.name}.`
     : `Оружие ${weapon.name} выдано нику ${profile.nickname}.`, 'success');
+}
+
+function grantBalanceFromAdmin() {
+  const form = menuScreen.querySelector('#admin-balance-form');
+  if (!form) return;
+  const nickname = normalizeAdminNickname(form.elements.nickname.value);
+  const amount = Number(form.elements.amount.value);
+  if (!nickname) {
+    setAdminMessage('Введите никнейм игрока.', 'error', 'balance');
+    return;
+  }
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    setAdminMessage('Укажите положительное целое число кредитов.', 'error', 'balance');
+    return;
+  }
+  if (!isAdminProfileNickname(nickname)) {
+    setAdminMessage(`Профиль «${nickname}» не найден на этом устройстве.`, 'error', 'balance');
+    return;
+  }
+  const nextCredits = profile.credits + amount;
+  if (!Number.isSafeInteger(nextCredits)) {
+    setAdminMessage('Сумма слишком большая. Введите меньшее количество кредитов.', 'error', 'balance');
+    return;
+  }
+
+  profile.credits = nextCredits;
+  saveProfile();
+  updateAdminProfileSummary();
+  setAdminMessage(`Баланс ника ${profile.nickname} пополнен на ${amount} кр. Текущий баланс: ${profile.credits} кр.`, 'success', 'balance');
 }
 
 function getTeamScores(data) {
@@ -1212,9 +1280,15 @@ menuScreen.addEventListener('submit', async (event) => {
     await handleAuthSubmit(event.target);
     return;
   }
-  if (event.target.id !== 'admin-weapon-form') return;
-  event.preventDefault();
-  grantWeaponFromAdmin();
+  if (event.target.id === 'admin-weapon-form') {
+    event.preventDefault();
+    grantWeaponFromAdmin();
+    return;
+  }
+  if (event.target.id === 'admin-balance-form') {
+    event.preventDefault();
+    grantBalanceFromAdmin();
+  }
 });
 
 menuScreen.addEventListener('input', (event) => {
@@ -1222,9 +1296,14 @@ menuScreen.addEventListener('input', (event) => {
     menuScreen.querySelector('#auth-message')?.classList.add('hidden');
     return;
   }
-  if (event.target.id === 'admin-nickname' || event.target.id === 'admin-weapon') {
+  if (event.target.closest?.('#admin-weapon-form')) {
     adminMessage = '';
     menuScreen.querySelector('#admin-message')?.classList.add('hidden');
+    return;
+  }
+  if (event.target.closest?.('#admin-balance-form')) {
+    adminBalanceMessage = '';
+    menuScreen.querySelector('#admin-balance-message')?.classList.add('hidden');
     return;
   }
   const setting = event.target.dataset.setting;
