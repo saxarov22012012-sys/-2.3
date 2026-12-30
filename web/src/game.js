@@ -198,7 +198,10 @@ const RECOIL = {
   rifle: { pitch: 0.055, yaw: 0.010, distance: 0.110, tilt: 0.16 },
   shotgun: { pitch: 0.075, yaw: 0.014, distance: 0.140, tilt: 0.20 },
 };
-const MAP_HALF = 32;
+// The residential district is deliberately larger than the original Dust 2
+// arena. Keep the old local coordinates for spawns and lanes, and use the
+// newly added outer ring for apartment blocks and streets.
+const MAP_HALF = 48;
 const MAP_SCALE = 1.25;
 const MAP_WORLD_HALF = MAP_HALF * MAP_SCALE;
 const mapPosition = (x, y, z) => new THREE.Vector3(x * MAP_SCALE, y, z * MAP_SCALE);
@@ -206,6 +209,7 @@ const mapPosition = (x, y, z) => new THREE.Vector3(x * MAP_SCALE, y, z * MAP_SCA
 // still checks every segment, so these points never let bots walk through walls.
 const BOT_PATROL_LAYOUT = [
   [0, 18], [-22, 16], [-22, -10], [0, -14], [22, -10], [22, 16],
+  [-33, 0], [33, 0], [-20, 32], [20, 32], [-20, -32], [20, -32],
 ];
 const WALL_HEIGHT = 4.2;
 const WALL_COLOR = 0xa9b6c2;
@@ -270,6 +274,7 @@ export class ArenaGame {
     this.world.add(this.mapWorld);
     this.worldShootables = [];
     this.obstacles = [];
+    this.apartmentBuildings = [];
     this.navigation = null;
     this.bots = [];
     this.botId = 0;
@@ -563,12 +568,13 @@ export class ArenaGame {
   }
 
   buildWorld() {
-    // Snow-covered Dust 2: a large arena with long corridors, narrow arched
-    // passages, crate cover, snow drifts and falling snow.
+    // Snow-covered Dust 2 expanded into a residential district. The original
+    // lanes remain in the centre; apartment blocks and streets fill the larger
+    // outer ring without changing the established spawn and bomb-site layout.
     this.scene.background.set(0xc3d4e2);
     this.scene.fog.color.set(0xd7e3ee);
-    this.scene.fog.near = 42 * MAP_SCALE;
-    this.scene.fog.far = 135 * MAP_SCALE;
+    this.scene.fog.near = 48 * MAP_SCALE;
+    this.scene.fog.far = 175 * MAP_SCALE;
     const hemisphere = new THREE.HemisphereLight(0xeaf4ff, 0x93a3b3, 2.1);
     this.scene.add(hemisphere);
     const sun = new THREE.DirectionalLight(0xfff2df, 2.3);
@@ -587,7 +593,7 @@ export class ArenaGame {
 
     // A wide snow field around the arena keeps the winter landscape grounded.
     const outerSnow = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 260),
+      new THREE.PlaneGeometry(600, 600),
       new THREE.MeshStandardMaterial({ color: 0xe8f0f8, roughness: 1 }),
     );
     outerSnow.rotation.x = -Math.PI / 2;
@@ -611,7 +617,7 @@ export class ArenaGame {
       this.addBox(wall.size, wall.at, WALL_COLOR);
       this.addBox(wall.cap, wall.capAt, SNOW_COLOR, false, false);
     }
-    for (const z of [-26, -16, -6, 4, 14, 24]) {
+    for (const z of [-44, -34, -24, -14, -4, 6, 16, 26, 36, 44]) {
       this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [-half + 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
       this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [half - 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
     }
@@ -647,6 +653,12 @@ export class ArenaGame {
     // open fronts, window rows and snow-covered roofs, like in CS2.
     this.addLargeBuilding({ x1: -20, x2: 20, z1: -30.5, z2: -20, height: 6, openSide: 'south' });
     this.addLargeBuilding({ x1: -16, x2: 16, z1: 20, z2: 30.5, height: 6, openSide: 'north', sideWallRange: [27, 30.5] });
+
+    // A full residential ring around the original combat lanes. These are
+    // solid apartment blocks, not just decorative boxes: their footprints are
+    // registered with the same collision and navigation system as other walls.
+    this.addResidentialDistrict();
+
     for (const [x, z] of [[-16, -28.5], [-8, -28.5], [8, -28.5], [16, -28.5], [-10, 28.5], [10, 28.5]]) {
       this.addCrate([x, 0.75, z], [1.5, 1.5, 1.5]);
     }
@@ -685,8 +697,8 @@ export class ArenaGame {
     const driftMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f9fd, roughness: 1 });
     const drifts = [
       [-28, 24, 3.2, 2.2], [28, 24, 3.0, 2.0], [-28, -24, 3.4, 2.4], [28, -26, 3.2, 2.2],
-      [-14, 28, 2.6, 1.8], [14, 28, 2.8, 1.9], [-6, -28, 3.0, 2.0], [6, -28, 2.8, 1.9],
-      [-16, 1, 2.2, 1.6], [16, 1, 2.2, 1.6], [-26, 4, 1.8, 3.0], [26, 4, 1.8, 3.0],
+      [-20, 30, 2.6, 1.8], [20, 30, 2.8, 1.9], [-24, -30, 3.0, 2.0], [24, -30, 2.8, 1.9],
+      [-16, 1, 2.2, 1.6], [16, 1, 2.2, 1.6], [-25, 8, 1.8, 3.0], [25, 8, 1.8, 3.0],
     ];
     for (const [x, z, scaleX, scaleZ] of drifts) {
       const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), driftMaterial);
@@ -697,7 +709,7 @@ export class ArenaGame {
 
     // Distant snowy hills and pine trees beyond the playable perimeter.
     const hillMaterial = new THREE.MeshStandardMaterial({ color: 0xe4edf6, roughness: 1 });
-    for (const [x, z, scale] of [[-48, -18, 1.6], [48, -20, 1.8], [-48, 20, 1.4], [48, 22, 1.5], [0, -54, 2.0], [0, 54, 1.7]]) {
+    for (const [x, z, scale] of [[-68, -18, 1.6], [68, -20, 1.8], [-68, 20, 1.4], [68, 22, 1.5], [0, -68, 2.0], [0, 68, 1.7]]) {
       const hill = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 8), hillMaterial);
       hill.position.set(x, -1.2, z);
       hill.scale.set(scale, 0.5, scale);
@@ -709,10 +721,12 @@ export class ArenaGame {
     const needlesGeometry = new THREE.ConeGeometry(1.7, 4.2, 10);
     const snowConeGeometry = new THREE.ConeGeometry(1.45, 2.6, 10);
     const trees = [
-      [-38, -30, 1.1], [-40, -12, 1.3], [-38, 8, 1.0], [-40, 28, 1.2],
-      [38, -30, 1.2], [40, -10, 1.1], [38, 10, 1.3], [40, 30, 1.0],
-      [-24, -40, 1.2], [-6, -42, 1.0], [12, -40, 1.3], [28, -42, 1.1],
-      [-20, 40, 1.1], [0, 42, 1.3], [20, 40, 1.0],
+      [-52, -30, 1.1], [-54, -12, 1.3], [-52, 8, 1.0], [-54, 28, 1.2],
+      [52, -30, 1.2], [54, -10, 1.1], [52, 10, 1.3], [54, 30, 1.0],
+      [-24, -52, 1.2], [-6, -54, 1.0], [12, -52, 1.3], [28, -52, 1.1],
+      [-20, 52, 1.1], [0, 54, 1.3], [20, 52, 1.0],
+      // A few courtyard trees remain visible inside the expanded district.
+      [-31, 30, 0.85], [31, 30, 0.85], [-31, -30, 0.85], [31, -30, 0.85],
     ];
     for (const [x, z, scale] of trees) {
       const tree = new THREE.Group();
@@ -760,7 +774,8 @@ export class ArenaGame {
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(14 * MAP_SCALE, 14 * MAP_SCALE);
+    const repeat = 14 * (MAP_HALF / 32) * MAP_SCALE;
+    texture.repeat.set(repeat, repeat);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
@@ -794,6 +809,197 @@ export class ArenaGame {
     }
     for (const z of archPositions) {
       this.addArch(centerX, z, innerWidth + 0.8, WALL_HEIGHT, 1.2, WALL_COLOR, SNOW_COLOR);
+    }
+  }
+
+  addResidentialDistrict() {
+    // Ten apartment buildings form a readable residential ring around the
+    // original lanes. The two courtyard towers make the district visible from
+    // Mid as well as from the new outer streets.
+    const buildings = [
+      { id: 'west-north', x1: -44, x2: -35, z1: -27, z2: -7, height: 16, floors: 5, color: 0xb18b72, entrance: 'east' },
+      { id: 'west-south', x1: -44, x2: -35, z1: 7, z2: 27, height: 14, floors: 4, color: 0xc2a07d, entrance: 'east' },
+      { id: 'east-north', x1: 35, x2: 44, z1: -27, z2: -7, height: 15, floors: 5, color: 0x9caeb9, entrance: 'west' },
+      { id: 'east-south', x1: 35, x2: 44, z1: 7, z2: 27, height: 16, floors: 5, color: 0xb7836d, entrance: 'west' },
+      { id: 'north-west', x1: -27, x2: -7, z1: -44, z2: -35, height: 13, floors: 4, color: 0xc1b08e, entrance: 'south' },
+      { id: 'north-east', x1: 7, x2: 27, z1: -44, z2: -35, height: 15, floors: 5, color: 0xa8b5bd, entrance: 'south' },
+      { id: 'south-west', x1: -27, x2: -7, z1: 35, z2: 44, height: 14, floors: 4, color: 0xb99a82, entrance: 'north' },
+      { id: 'south-east', x1: 7, x2: 27, z1: 35, z2: 44, height: 16, floors: 5, color: 0xc4ad8d, entrance: 'north' },
+      { id: 'west-courtyard', x1: -32, x2: -28, z1: -5, z2: 5, height: 10.5, floors: 3, color: 0x9fb3c0, entrance: 'east' },
+      { id: 'east-courtyard', x1: 28, x2: 32, z1: -5, z2: 5, height: 10.5, floors: 3, color: 0xb59a83, entrance: 'west' },
+    ];
+    for (const building of buildings) this.addApartmentBuilding(building);
+
+    // Dark, snow-edged streets make the larger playable area feel like a
+    // quarter rather than an empty extension of the old arena.
+    const roads = [
+      [-32, 32, -34.4, -31.2],
+      [-32, 32, 31.2, 34.4],
+      [-34.6, -32.4, -30, 30],
+      [32.4, 34.6, -30, 30],
+    ];
+    for (const [x1, x2, z1, z2] of roads) {
+      this.addBox(
+        [x2 - x1, 0.035, z2 - z1],
+        [(x1 + x2) / 2, 0.025, (z1 + z2) / 2],
+        0x667681,
+        false,
+        false,
+      );
+    }
+    // Thin snow strips along the roads keep the winter palette consistent.
+    for (const z of [-31.15, -34.45, 31.15, 34.45]) {
+      this.addBox([64, 0.045, 0.16], [0, 0.055, z], SNOW_COLOR, false, false);
+    }
+    for (const x of [-32.35, -34.65, 32.35, 34.65]) {
+      this.addBox([0.16, 0.045, 60], [x, 0.055, 0], SNOW_COLOR, false, false);
+    }
+    this.makeGroundLabel('КВАРТАЛ', new THREE.Vector3(0, 0.09, 32.8), '#e8f2ff', 3.8);
+    this.makeTextSprite('ЖИЛОЙ КВАРТАЛ', new THREE.Vector3(0, 2.2, 32.8), '#eaf4ff', 5.2);
+  }
+
+  addApartmentBuilding({ id, x1, x2, z1, z2, height, floors, color, entrance = 'south' }) {
+    const width = x2 - x1;
+    const depth = z2 - z1;
+    const centerX = (x1 + x2) / 2;
+    const centerZ = (z1 + z2) / 2;
+    const floorHeight = height / floors;
+    const body = this.addBox([width, height, depth], [centerX, height / 2, centerZ], color);
+    body.name = `apartment-${id}`;
+    body.userData.apartment = true;
+    body.userData.floors = floors;
+    this.apartmentBuildings.push({ id, x1, x2, z1, z2, height, floors, entrance, mesh: body });
+
+    // Repeated facade pieces are batched into a handful of InstancedMeshes.
+    // Only the solid body participates in collision and bullet raycasts; the
+    // thin decorative pieces must not create hundreds of navigation obstacles.
+    const batches = new Map();
+    const detail = (size, position, detailColor) => {
+      if (!batches.has(detailColor)) batches.set(detailColor, []);
+      batches.get(detailColor).push({ size, position });
+    };
+    const frameColor = 0xd8e0e5;
+    const glassColor = 0x294556;
+    const sillColor = 0xe8eef2;
+    const balconyColor = 0x87949c;
+    const railColor = 0x4e606c;
+    const doorColor = 0x354854;
+    const roofColor = 0x7f8e98;
+    const windowHeight = Math.min(1.55, floorHeight * 0.48);
+
+    // Foundation, flat roof, snow and a small roof access/chimney silhouette.
+    detail([width + 0.3, 0.35, depth + 0.3], [centerX, 0.175, centerZ], 0x788892);
+    detail([width + 0.5, 0.3, depth + 0.5], [centerX, height + 0.15, centerZ], roofColor);
+    detail([width + 0.7, 0.18, depth + 0.7], [centerX, height + 0.39, centerZ], SNOW_COLOR);
+    detail([0.75, 1.35, 0.75], [x1 + 1.25, height + 0.95, z1 + 1.25], roofColor);
+    detail([0.9, 0.14, 0.9], [x1 + 1.25, height + 1.69, z1 + 1.25], SNOW_COLOR);
+
+    const positionsAlong = (length) => {
+      const count = Math.max(1, Math.floor((length - 1.4) / 3));
+      const usable = Math.max(0, length - 2.4);
+      return Array.from({ length: count }, (_, index) => (
+        count === 1 ? 0 : -usable / 2 + usable * index / (count - 1)
+      ));
+    };
+    const addWindowZ = (x, z, facing, y) => {
+      detail([1.65, windowHeight + 0.25, 0.16], [x, y, z + facing * 0.09], frameColor);
+      detail([1.35, windowHeight, 0.18], [x, y, z + facing * 0.18], glassColor);
+      detail([1.8, 0.12, 0.42], [x, y - windowHeight / 2 - 0.15, z + facing * 0.18], sillColor);
+      detail([0.08, windowHeight, 0.2], [x, y, z + facing * 0.29], frameColor);
+    };
+    const addWindowX = (x, z, facing, y) => {
+      detail([0.16, windowHeight + 0.25, 1.65], [x + facing * 0.09, y, z], frameColor);
+      detail([0.18, windowHeight, 1.35], [x + facing * 0.18, y, z], glassColor);
+      detail([0.42, 0.12, 1.8], [x + facing * 0.18, y - windowHeight / 2 - 0.15, z], sillColor);
+      detail([0.2, windowHeight, 0.08], [x + facing * 0.29, y, z], frameColor);
+    };
+    const addBalconyZ = (x, z, facing, y) => {
+      const bottom = y - windowHeight / 2 - 0.18;
+      detail([2.0, 0.16, 0.85], [x, bottom, z + facing * 0.48], balconyColor);
+      detail([2.0, 0.08, 0.08], [x, bottom + 0.72, z + facing * 0.9], railColor);
+      for (const side of [-1, 1]) {
+        detail([0.08, 0.72, 0.08], [x + side * 0.96, bottom + 0.36, z + facing * 0.9], railColor);
+        detail([0.08, 0.08, 0.85], [x + side * 0.96, bottom + 0.72, z + facing * 0.48], railColor);
+      }
+    };
+    const addBalconyX = (x, z, facing, y) => {
+      const bottom = y - windowHeight / 2 - 0.18;
+      detail([0.85, 0.16, 2.0], [x + facing * 0.48, bottom, z], balconyColor);
+      detail([0.08, 0.08, 2.0], [x + facing * 0.9, bottom + 0.72, z], railColor);
+      for (const side of [-1, 1]) {
+        detail([0.08, 0.72, 0.08], [x + facing * 0.9, bottom + 0.36, z + side * 0.96], railColor);
+        detail([0.85, 0.08, 0.08], [x + facing * 0.48, bottom + 0.72, z + side * 0.96], railColor);
+      }
+    };
+    const addDoorZ = (x, z, facing) => {
+      detail([1.65, 2.65, 0.18], [x, 1.325, z + facing * 0.12], frameColor);
+      detail([1.35, 2.4, 0.2], [x, 1.2, z + facing * 0.23], doorColor);
+      detail([0.12, 0.12, 0.12], [x + 0.45, 1.25, z + facing * 0.36], sillColor);
+      detail([2.1, 0.18, 0.8], [x, 0.09, z + facing * 0.45], sillColor);
+    };
+    const addDoorX = (x, z, facing) => {
+      detail([0.18, 2.65, 1.65], [x + facing * 0.12, 1.325, z], frameColor);
+      detail([0.2, 2.4, 1.35], [x + facing * 0.23, 1.2, z], doorColor);
+      detail([0.12, 0.12, 0.12], [x + facing * 0.36, 1.25, z + 0.45], sillColor);
+      detail([0.8, 0.18, 2.1], [x + facing * 0.45, 0.09, z], sillColor);
+    };
+
+    const xPositions = positionsAlong(width).map((offset) => centerX + offset);
+    const zPositions = positionsAlong(depth).map((offset) => centerZ + offset);
+    for (let floor = 0; floor < floors; floor += 1) {
+      const y = (floor + 0.58) * floorHeight;
+      // Horizontal floor bands make the number of storeys legible from afar.
+      if (floor > 0) {
+        const bandY = floor * floorHeight;
+        detail([width + 0.16, 0.12, 0.22], [centerX, bandY, z1 - 0.02], frameColor);
+        detail([width + 0.16, 0.12, 0.22], [centerX, bandY, z2 + 0.02], frameColor);
+        detail([0.22, 0.12, depth + 0.16], [x1 - 0.02, bandY, centerZ], frameColor);
+        detail([0.22, 0.12, depth + 0.16], [x2 + 0.02, bandY, centerZ], frameColor);
+      }
+      xPositions.forEach((x, index) => {
+        for (const [z, facing] of [[z1, -1], [z2, 1]]) {
+          const isEntrance = floor === 0
+            && ((entrance === 'south' && z === z2) || (entrance === 'north' && z === z1))
+            && Math.abs(x - centerX) < 1;
+          if (!isEntrance) addWindowZ(x, z, facing, y);
+          if (floor > 0 && index % 2 === 0) addBalconyZ(x, z, facing, y);
+        }
+      });
+      zPositions.forEach((z, index) => {
+        for (const [x, facing] of [[x1, -1], [x2, 1]]) {
+          const isEntrance = floor === 0
+            && ((entrance === 'east' && x === x2) || (entrance === 'west' && x === x1))
+            && Math.abs(z - centerZ) < 1;
+          if (!isEntrance) addWindowX(x, z, facing, y);
+          if (floor > 0 && index % 2 === 0) addBalconyX(x, z, facing, y);
+        }
+      });
+    }
+
+    if (entrance === 'east') addDoorX(x2, centerZ, 1);
+    else if (entrance === 'west') addDoorX(x1, centerZ, -1);
+    else if (entrance === 'north') addDoorZ(centerX, z1, -1);
+    else addDoorZ(centerX, z2, 1);
+
+    for (const [detailColor, items] of batches) {
+      const material = new THREE.MeshStandardMaterial({
+        color: detailColor,
+        roughness: detailColor === glassColor ? 0.28 : 0.82,
+        metalness: detailColor === glassColor ? 0.18 : detailColor === railColor ? 0.24 : 0.02,
+      });
+      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, items.length);
+      const matrix = new THREE.Matrix4();
+      const identity = new THREE.Quaternion();
+      items.forEach(({ size, position }, index) => {
+        matrix.compose(new THREE.Vector3(...position), identity, new THREE.Vector3(...size));
+        mesh.setMatrixAt(index, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.name = `apartment-${id}-details`;
+      mesh.userData.apartmentDetails = true;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      this.mapWorld.add(mesh);
     }
   }
 
