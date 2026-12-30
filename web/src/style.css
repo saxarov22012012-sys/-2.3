@@ -126,7 +126,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .menu-actions .button { min-height: 62px; font-size: 21px; text-align: left; padding-left: 24px; }
 .menu-actions .menu-button-grid .button { min-height: 56px; padding: 12px 14px; font-size: 17px; }
 .menu-actions .button::after { content: "→"; float: right; opacity: 0.75; }
-.info-card, .mode-card, .shop-card, .settings-card, .result-card {
+.info-card, .mode-card, .settings-card, .result-card {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -241,12 +241,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .shop-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
 .shop-balance { color: var(--orange); font-size: 23px; font-weight: 750; white-space: nowrap; }
 .shop-message { min-height: 25px; color: var(--green); margin: -14px 0 20px; }
-.shop-list { display: grid; gap: 14px; max-width: 1050px; }
-.shop-card { display: grid; grid-template-columns: 1fr 280px; gap: 24px; align-items: center; padding: 20px 24px; }
-.shop-card h3 { margin: 0 0 8px; font-size: 22px; }
-.shop-card p { margin: 0; color: var(--muted); line-height: 1.4; }
-.shop-card .button { width: 100%; }
-.shop-card .price { display: block; color: var(--orange); font-size: 13px; margin-top: 8px; text-align: center; }
 .shop-showcase { max-width: 1050px; margin: 0 0 24px; padding: 22px; border: 1px solid rgba(85, 199, 237, 0.35); border-radius: 16px; background: linear-gradient(145deg, rgba(18, 33, 52, 0.96), rgba(7, 16, 28, 0.98)); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.24); }
 .shop-showcase-main { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(280px, .92fr); gap: 24px; align-items: center; }
 .shop-showcase-visual { height: 220px; }
@@ -688,7 +682,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .mode-card { grid-template-columns: 1fr; gap: 16px; }
   .team-choice-grid { grid-template-columns: 1fr; }
   .team-select-card { padding: 16px; }
-  .shop-card { grid-template-columns: 1fr; gap: 16px; }
   .shop-showcase { padding: 16px; }
   .shop-showcase-main { grid-template-columns: 1fr; gap: 16px; }
   .shop-showcase-visual { height: 180px; }

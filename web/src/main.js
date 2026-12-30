@@ -586,21 +586,6 @@ function showShop() {
     const active = id === shopPreviewWeapon;
     return `<button type="button" class="shop-preview-tab ${active ? 'active' : ''}" style="--card-color:${weapon.cssColor}" data-action="shop-preview" data-weapon="${id}" aria-pressed="${active}">${weaponIcon(id)}<span>${weapon.shortName}</span></button>`;
   }).join('');
-  const rows = WEAPON_ORDER.map((id) => {
-    const weapon = WEAPONS[id];
-    const owned = profile.ownedWeapons.includes(id);
-    const selected = profile.selectedWeapon === id;
-    const label = selected ? 'Выбрано' : owned ? 'Выбрать' : 'Купить';
-    return `
-      <article class="shop-card">
-        <div>
-          <h3 style="color:${weapon.cssColor}">${weapon.name}</h3>
-          <p>${weapon.description}</p>
-          ${!owned ? `<span class="price">${weapon.price} кредитов</span>` : ''}
-        </div>
-        <button class="button ${owned ? 'secondary' : 'primary'}" data-action="buy" data-weapon="${id}">${label}</button>
-      </article>`;
-  }).join('');
   showMenu(`
     <div class="menu-shell">
       <div class="topline"></div>
@@ -636,7 +621,6 @@ function showShop() {
         </div>
         <div class="shop-preview-tabs" role="group" aria-label="Выбор оружия для витрины">${previewTabs}</div>
       </section>
-      <div class="shop-list">${rows}</div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'shop');
 }
