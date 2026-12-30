@@ -646,14 +646,8 @@ export class ArenaGame {
     this.addCrate([22.9, 0.3, 8], [0.6, 0.6, 0.6]);
     this.addCrate([21.1, 0.3, -2], [0.6, 0.6, 0.6]);
 
-    // MID: a wall with two narrow arched passages.
-    const doorZ = 4;
-    for (const [start, end] of this.segmentRuns(-16, 16, [-4, 4], 2.4)) {
-      this.addBox([end - start, WALL_HEIGHT, 0.8], [(start + end) / 2, WALL_HEIGHT / 2, doorZ], WALL_COLOR);
-      this.addBox([end - start, 0.16, 1.0], [(start + end) / 2, WALL_HEIGHT + 0.08, doorZ], SNOW_COLOR, false, false);
-    }
-    for (const x of [-4, 4]) this.addArch(x, doorZ, 4.0, WALL_HEIGHT, 1.2, WALL_COLOR, SNOW_COLOR);
-
+    // MID is intentionally open: the old central wall and its arches were
+    // removed so players and bots can cross the middle without detours.
     const midRing = new THREE.Mesh(
       new THREE.RingGeometry(2.4, 2.55, 48),
       new THREE.MeshBasicMaterial({ color: 0xdfeaf6, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
