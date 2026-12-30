@@ -247,6 +247,21 @@ button { -webkit-tap-highlight-color: transparent; }
 .shop-card p { margin: 0; color: var(--muted); line-height: 1.4; }
 .shop-card .button { width: 100%; }
 .shop-card .price { display: block; color: var(--orange); font-size: 13px; margin-top: 8px; text-align: center; }
+.shop-showcase { max-width: 1050px; margin: 0 0 24px; padding: 22px; border: 1px solid rgba(85, 199, 237, 0.35); border-radius: 16px; background: linear-gradient(145deg, rgba(18, 33, 52, 0.96), rgba(7, 16, 28, 0.98)); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.24); }
+.shop-showcase-main { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(280px, .92fr); gap: 24px; align-items: center; }
+.shop-showcase-visual { height: 220px; }
+.shop-showcase-copy .eyebrow { color: var(--card-color); }
+.shop-showcase-copy h2 { margin: 0 0 8px; color: var(--card-color); font-size: 28px; }
+.shop-showcase-copy > p { margin: 0; color: var(--muted); line-height: 1.45; }
+.shop-showcase-purchase { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.shop-showcase-price { color: var(--orange); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.shop-showcase-buy { min-width: 180px; }
+.shop-preview-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.shop-preview-tab { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: rgba(7, 16, 28, 0.72); cursor: pointer; font: inherit; text-align: left; transition: color 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease; }
+.shop-preview-tab svg { flex: 0 0 auto; width: 48px; height: 24px; color: var(--card-color); }
+.shop-preview-tab span { overflow: hidden; font-size: 12px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.shop-preview-tab:hover, .shop-preview-tab.active { color: var(--card-color); border-color: var(--card-color); background: rgba(85, 199, 237, 0.08); box-shadow: 0 0 16px rgba(85, 199, 237, 0.10); }
+.shop-preview-tab:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
 .settings-card { max-width: 850px; padding: 28px 30px; }
 .setting { display: grid; grid-template-columns: 1fr 1.3fr 70px; gap: 20px; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--line); }
@@ -674,6 +689,12 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .team-choice-grid { grid-template-columns: 1fr; }
   .team-select-card { padding: 16px; }
   .shop-card { grid-template-columns: 1fr; gap: 16px; }
+  .shop-showcase { padding: 16px; }
+  .shop-showcase-main { grid-template-columns: 1fr; gap: 16px; }
+  .shop-showcase-visual { height: 180px; }
+  .shop-preview-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-showcase-purchase { align-items: flex-start; flex-direction: column; }
+  .shop-showcase-buy { width: 100%; }
   .setting { grid-template-columns: 1fr; gap: 12px; }
   .setting output { text-align: left; }
   .result-stats { grid-template-columns: 1fr; }

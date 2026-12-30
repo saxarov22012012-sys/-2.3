@@ -122,6 +122,7 @@ let authMode = 'login';
 let authBusy = false;
 let screenName = 'menu';
 let shopMessage = '';
+let shopPreviewWeapon = '';
 let caseMessage = '';
 let adminMessage = '';
 let adminMessageType = 'success';
@@ -573,6 +574,18 @@ function showTeamSelection(mode) {
 }
 
 function showShop() {
+  if (!WEAPONS[shopPreviewWeapon]) {
+    shopPreviewWeapon = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
+  }
+  const previewWeapon = WEAPONS[shopPreviewWeapon];
+  const previewOwned = profile.ownedWeapons.includes(shopPreviewWeapon);
+  const previewSelected = profile.selectedWeapon === shopPreviewWeapon;
+  const previewLabel = previewSelected ? 'Выбрано' : previewOwned ? 'Выбрать' : `Купить · ${previewWeapon.price} кр.`;
+  const previewTabs = WEAPON_ORDER.map((id) => {
+    const weapon = WEAPONS[id];
+    const active = id === shopPreviewWeapon;
+    return `<button type="button" class="shop-preview-tab ${active ? 'active' : ''}" style="--card-color:${weapon.cssColor}" data-action="shop-preview" data-weapon="${id}" aria-pressed="${active}">${weaponIcon(id)}<span>${weapon.shortName}</span></button>`;
+  }).join('');
   const rows = WEAPON_ORDER.map((id) => {
     const weapon = WEAPONS[id];
     const owned = profile.ownedWeapons.includes(id);
@@ -596,6 +609,33 @@ function showShop() {
         <div class="shop-balance">Кредиты: ${profile.credits}</div>
       </div>
       <div class="shop-message">${shopMessage}</div>
+      <section class="shop-showcase" style="--card-color:${previewWeapon.cssColor}" aria-label="Holographic weapon showcase">
+        <div class="shop-showcase-main">
+          <div class="menu-showcase-visual shop-showcase-visual" aria-hidden="true">
+            <span class="menu-showcase-grid"></span>
+            <span class="menu-showcase-orbit menu-showcase-orbit-a"></span>
+            <span class="menu-showcase-orbit menu-showcase-orbit-b"></span>
+            <span class="menu-showcase-weapon">${weaponIcon(shopPreviewWeapon)}</span>
+            <span class="menu-showcase-scan"></span>
+            <span class="menu-showcase-label">ARSENAL // ONLINE</span>
+            <span class="menu-showcase-model">${previewWeapon.shortName}</span>
+          </div>
+          <div class="shop-showcase-copy">
+            <div class="eyebrow">ARSENAL // PREVIEW</div>
+            <h2>${previewWeapon.name}</h2>
+            <p>${previewWeapon.description}</p>
+            <div class="menu-showcase-stats">
+              <span>УРОН <strong>${previewWeapon.damage}</strong></span>
+              <span>ОБОЙМА <strong>${previewWeapon.magazine}</strong></span>
+            </div>
+            <div class="shop-showcase-purchase">
+              <span class="shop-showcase-price">${previewOwned ? 'УЖЕ В ИНВЕНТАРЕ' : `${previewWeapon.price} КРЕДИТОВ`}</span>
+              <button class="button ${previewOwned ? 'secondary' : 'primary'} shop-showcase-buy" data-action="shop-preview-buy" data-weapon="${shopPreviewWeapon}" ${previewSelected ? 'disabled' : ''}>${previewLabel}</button>
+            </div>
+          </div>
+        </div>
+        <div class="shop-preview-tabs" role="group" aria-label="Выбор оружия для витрины">${previewTabs}</div>
+      </section>
       <div class="shop-list">${rows}</div>
       <button class="button secondary back-button" data-action="menu">← Назад</button>
     </div>`, 'shop');
@@ -603,6 +643,7 @@ function showShop() {
 
 function buyOrSelectWeapon(id) {
   if (!WEAPONS[id]) return;
+  shopPreviewWeapon = id;
   if (profile.ownedWeapons.includes(id)) {
     profile.selectedWeapon = id;
     shopMessage = `Оружие выбрано: ${WEAPONS[id].name}`;
@@ -1202,7 +1243,7 @@ menuScreen.addEventListener('click', (event) => {
     showAuth(authMode === 'register' ? 'login' : 'register');
   } else if (action === 'play') showModes();
   else if (action === 'toggle-music') setMusicEnabled(!musicEnabled);
-  else if (action === 'shop') { shopMessage = ''; showShop(); }
+  else if (action === 'shop') { shopMessage = ''; shopPreviewWeapon = profile.selectedWeapon; showShop(); }
   else if (action === 'inventory') showInventory();
   else if (action === 'cases') { caseMessage = ''; showCases(); }
   else if (action === 'settings') { notice = ''; showSettings(); }
@@ -1223,7 +1264,14 @@ menuScreen.addEventListener('click', (event) => {
     const mode = button.dataset.mode || pendingMode;
     if (MODES[mode]) showTeamSelection(mode);
   }
-  else if (action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
+  else if (action === 'shop-preview') {
+    if (WEAPONS[button.dataset.weapon]) {
+      shopPreviewWeapon = button.dataset.weapon;
+      shopMessage = '';
+      showShop();
+    }
+  }
+  else if (action === 'shop-preview-buy' || action === 'buy') buyOrSelectWeapon(button.dataset.weapon);
   else if (action === 'equip-weapon') equipWeapon(button.dataset.weapon);
   else if (action === 'equip-skin') equipSkin(button.dataset.skin);
   else if (action === 'open-case') openCase(button.dataset.case);
