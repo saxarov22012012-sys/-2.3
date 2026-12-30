@@ -379,25 +379,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .inventory-loadout-art .collection-card-art-weapon { left: 14px; bottom: 8px; font-size: 16px; }
 .skin-card-weapon-icon { position: absolute; z-index: 1; top: 18px; left: 18px; width: 100px; height: 50px; color: var(--card-color); filter: drop-shadow(0 0 10px var(--card-color)); }
 .skin-card-art .collection-card-art-weapon { font-size: 20px; }
-.weapon-carousel { position: relative; max-width: 1050px; margin: 0 0 28px; }
-.weapon-carousel-track { display: flex; gap: 12px; overflow-x: auto; padding: 10px calc(50% - 72px); scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: var(--cyan) rgba(255, 255, 255, 0.06); overscroll-behavior-x: contain; }
-.weapon-carousel-track::-webkit-scrollbar { height: 6px; }
-.weapon-carousel-track::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.06); border-radius: 999px; }
-.weapon-carousel-track::-webkit-scrollbar-thumb { background: var(--cyan-dark); border-radius: 999px; }
-.weapon-carousel-track:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; border-radius: 12px; }
-.weapon-carousel-item { display: flex; flex: 0 0 144px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 144px; min-height: 116px; padding: 10px 8px; color: var(--muted); background: linear-gradient(145deg, rgba(25, 42, 61, 0.96), rgba(7, 16, 28, 0.96)); border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: center; text-align: center; font: inherit; }
-button.weapon-carousel-item { cursor: pointer; transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease; }
-button.weapon-carousel-item:hover, button.weapon-carousel-item.active { border-color: var(--card-color); box-shadow: 0 0 0 1px var(--card-color), 0 8px 24px rgba(0, 0, 0, 0.25); transform: translateY(-2px); }
-.weapon-carousel-icon { display: block; width: 112px; height: 56px; color: var(--card-color); filter: drop-shadow(0 0 9px var(--card-color)); }
-.weapon-carousel-name { color: var(--card-color); font-size: 14px; font-weight: 800; line-height: 1.1; }
-.weapon-carousel-note { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-.weapon-carousel-center { position: absolute; z-index: 4; top: 10px; bottom: 44px; left: 50%; width: 2px; transform: translateX(-50%); background: linear-gradient(transparent, var(--cyan) 18%, var(--cyan) 82%, transparent); box-shadow: 0 0 12px rgba(85, 199, 237, 0.65); pointer-events: none; }
-.weapon-carousel-center::before { content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; transform: translate(-50%, -50%) rotate(45deg); background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-.weapon-carousel-controls { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-.weapon-carousel-arrow { width: 34px; height: 30px; padding: 0; color: var(--cyan); background: rgba(85, 199, 237, 0.08); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 18px; line-height: 1; }
-.weapon-carousel-arrow:hover { color: #07101d; background: var(--cyan); border-color: var(--cyan); }
-.cases-showcase { max-width: 1050px; margin-bottom: 24px; }
-.cases-showcase .weapon-carousel { margin-bottom: 0; }
 .case-reward { display: inline-flex; align-items: center; gap: 7px; }
 .case-reward-icon { display: inline-block; flex: 0 0 auto; width: 42px; height: 24px; color: var(--card-color); }
 .inventory-empty { grid-column: 1 / -1; padding: 24px; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
@@ -652,9 +633,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .skin-card-swatch { right: 18px; width: 54px; height: 54px; }
   .inventory-card-icon { height: 64px; }
   .skin-card-weapon-icon { width: 80px; }
-  .weapon-carousel-track { padding: 10px calc(50% - 64px); }
-  .weapon-carousel-item { flex-basis: 128px; width: 128px; }
-  .weapon-carousel-icon { width: 100px; height: 50px; }
   .menu-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0; }
   .menu-actions .button { min-height: 54px; }
   .mode-card { grid-template-columns: 1fr; gap: 16px; }
@@ -756,9 +734,6 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .inventory-loadout-copy h2 { font-size: 21px; }
   .inventory-loadout-stats { grid-column: auto; }
   .weapon-card-stats span { padding: 7px 6px; font-size: 10px; }
-  .weapon-carousel-track { padding: 10px calc(50% - 58px); }
-  .weapon-carousel-item { flex-basis: 116px; width: 116px; }
-  .weapon-carousel-icon { width: 90px; height: 46px; }
   .inventory-section-heading { align-items: flex-start; }
   .inventory-section-heading > span { font-size: 10px; }
   .back-actions .button { width: 100%; }

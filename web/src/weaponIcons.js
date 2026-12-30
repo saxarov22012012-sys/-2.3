@@ -35,27 +35,3 @@ export function weaponIcon(weaponId) {
   const paths = ICON_PATHS[weaponId] || ICON_PATHS.pistol;
   return `<svg class="weapon-icon-svg" data-weapon-icon="${escapeHtml(weaponId)}" viewBox="0 0 160 80" fill="currentColor" aria-hidden="true" focusable="false" stroke-linejoin="round">${paths}</svg>`;
 }
-
-export function weaponCarousel(items, label, interactive = false) {
-  const slides = items.map((item) => {
-    const content = `
-      <span class="weapon-carousel-icon" style="--card-color:${item.color}">${weaponIcon(item.id)}</span>
-      <span class="weapon-carousel-name">${escapeHtml(item.name)}</span>
-      ${item.note ? `<span class="weapon-carousel-note">${escapeHtml(item.note)}</span>` : ''}
-    `;
-    if (!interactive) {
-      return `<div class="weapon-carousel-item">${content}</div>`;
-    }
-    return `<button type="button" class="weapon-carousel-item ${item.selected ? 'active' : ''}" data-action="carousel-equip" data-weapon="${escapeHtml(item.id)}" aria-pressed="${Boolean(item.selected)}">${content}</button>`;
-  }).join('');
-  return `
-    <div class="weapon-carousel" role="region" aria-label="${escapeHtml(label)}">
-      <div class="weapon-carousel-track" tabindex="0">${slides}</div>
-      <span class="weapon-carousel-center" aria-hidden="true"></span>
-      <div class="weapon-carousel-controls">
-        <button type="button" class="weapon-carousel-arrow" data-action="carousel-prev" aria-label="Предыдущее оружие">←</button>
-        <button type="button" class="weapon-carousel-arrow" data-action="carousel-next" aria-label="Следующее оружие">→</button>
-      </div>
-    </div>
-  `;
-}

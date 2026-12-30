@@ -10,7 +10,7 @@ import {
   normalizeTeamNames,
 } from './data.js';
 import { isTouchDevice, setupTouchControls } from './touchControls.js';
-import { weaponCarousel, weaponIcon } from './weaponIcons.js';
+import { weaponIcon } from './weaponIcons.js';
 import backgroundMusicUrl from './assets/audio/winter.opus?url';
 
 const sceneContainer = document.querySelector('#scene');
@@ -608,20 +608,6 @@ function buyOrSelectWeapon(id) {
   showShop();
 }
 
-function centerWeaponCarousel(weaponId) {
-  requestAnimationFrame(() => {
-    const carousel = document.querySelector('.weapon-carousel');
-    const track = carousel?.querySelector('.weapon-carousel-track');
-    const selected = carousel?.querySelector(`.weapon-carousel-item[data-weapon="${weaponId}"]`);
-    if (!track || !selected) return;
-    const trackRect = track.getBoundingClientRect();
-    const itemRect = selected.getBoundingClientRect();
-    const left = track.scrollLeft + itemRect.left - trackRect.left - (track.clientWidth - itemRect.width) / 2;
-    if (typeof track.scrollTo === 'function') track.scrollTo({ left, behavior: 'smooth' });
-    else track.scrollLeft = left;
-  });
-}
-
 function showInventory() {
   const ownedWeaponIds = WEAPON_ORDER.filter((id) => profile.ownedWeapons.includes(id));
   const ownedSkins = Object.values(SKINS).filter((skin) => profile.skins.includes(skin.id));
@@ -629,12 +615,6 @@ function showInventory() {
   const currentWeapon = WEAPONS[currentWeaponId];
   const currentSkin = SKINS[profile.selectedSkins[currentWeaponId]]
     || Object.values(SKINS).find((skin) => skin.weapon === currentWeaponId && skin.default);
-  const carouselItems = ownedWeaponIds.map((id) => ({
-    id,
-    name: WEAPONS[id].shortName,
-    color: WEAPONS[id].cssColor,
-    selected: profile.selectedWeapon === id,
-  }));
   const weaponCards = ownedWeaponIds.map((id) => {
     const weapon = WEAPONS[id];
     const selected = profile.selectedWeapon === id;
@@ -709,7 +689,6 @@ function showInventory() {
           <span>ОБОЙМА <strong>${currentWeapon.magazine}</strong></span>
         </div>
       </section>
-      ${weaponCarousel(carouselItems, 'Быстрая смена оружия', true)}
       <div class="inventory-section-heading">
         <h2 class="section-title">ОРУЖИЕ</h2>
         <span>${ownedWeaponIds.length} из ${WEAPON_ORDER.length}</span>
@@ -727,7 +706,6 @@ function showInventory() {
         <button class="button primary" data-action="cases">Открыть кейсы</button>
       </div>
     </div>`, 'inventory');
-  centerWeaponCarousel(profile.selectedWeapon);
 }
 
 function equipWeapon(id) {
@@ -747,17 +725,6 @@ function equipSkin(id) {
 }
 
 function showCases() {
-  const caseWeaponItems = WEAPON_ORDER.map((id) => {
-    const rewards = CASE_DEFINITIONS.flatMap((definition) => definition.rewards)
-      .map((skinId) => SKINS[skinId])
-      .filter((skin) => skin.weapon === id);
-    return {
-      id,
-      name: WEAPONS[id].shortName,
-      color: WEAPONS[id].cssColor,
-      note: rewards.length ? rewards.map((skin) => skin.name).join(' · ') : 'В магазине',
-    };
-  });
   const cards = CASE_DEFINITIONS.map((caseDefinition) => {
     const rewards = caseDefinition.rewards.map((id) => {
       const skin = SKINS[id];
@@ -778,13 +745,6 @@ function showCases() {
         <div class="shop-balance">Кредиты: ${profile.credits}</div>
       </div>
       <div class="shop-message">${caseMessage}</div>
-      <div class="cases-showcase">
-        <div class="inventory-section-heading">
-          <h2 class="section-title">ОРУЖИЕ И СКИНЫ</h2>
-          <span>${caseWeaponItems.length} типа</span>
-        </div>
-        ${weaponCarousel(caseWeaponItems, 'Оружие в кейсах и магазине', false)}
-      </div>
       <div class="case-list">${cards}</div>
       <div class="result-actions back-actions"><button class="button secondary" data-action="menu">← Назад</button><button class="button secondary" data-action="inventory">Мой инвентарь</button></div>
     </div>`, 'cases');
@@ -1224,23 +1184,6 @@ menuScreen.addEventListener('click', (event) => {
   const button = event.target.closest?.('button');
   if (!button) return;
   const action = button.dataset.action;
-  if (action === 'carousel-prev' || action === 'carousel-next') {
-    const track = button.closest('.weapon-carousel')?.querySelector('.weapon-carousel-track');
-    if (track) {
-      const direction = action === 'carousel-next' ? 1 : -1;
-      const distance = Math.max(160, track.clientWidth * 0.65);
-      if (typeof track.scrollBy === 'function') {
-        track.scrollBy({ left: direction * distance, behavior: 'smooth' });
-      } else {
-        track.scrollLeft += direction * distance;
-      }
-    }
-    return;
-  }
-  if (action === 'carousel-equip') {
-    equipWeapon(button.dataset.weapon);
-    return;
-  }
   if (action === 'auth-switch') {
     if (authBusy) return;
     showAuth(authMode === 'register' ? 'login' : 'register');
