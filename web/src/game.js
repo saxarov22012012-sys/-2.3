@@ -212,6 +212,9 @@ const BOT_PATROL_LAYOUT = [
   [-33, 0], [33, 0], [-20, 32], [20, 32], [-20, -32], [20, -32],
 ];
 const WALL_HEIGHT = 4.2;
+// The outer wall ring rises above the apartment roofs so it remains visible
+// opposite the residential facades without changing any interior passages.
+const PERIMETER_WALL_HEIGHT = 18;
 const WALL_COLOR = 0xa9b6c2;
 const SNOW_COLOR = 0xf2f7fc;
 const CRATE_COLOR = 0x8a6a45;
@@ -605,21 +608,31 @@ export class ArenaGame {
     floor.material.map = this.makeSnowTexture();
     floor.material.needsUpdate = true;
 
-    // Perimeter walls with snow caps and buttresses.
+    // Tall perimeter walls with snow caps and buttresses on the face turned
+    // toward the apartment blocks. They enclose the map without adding any
+    // new collisions to the streets between the buildings.
     const half = MAP_HALF;
+    const perimeterHeight = PERIMETER_WALL_HEIGHT;
     const perimeter = [
-      { size: [half * 2, WALL_HEIGHT, 0.8], at: [0, WALL_HEIGHT / 2, -half], cap: [half * 2, 0.18, 1.1], capAt: [0, WALL_HEIGHT + 0.09, -half] },
-      { size: [half * 2, WALL_HEIGHT, 0.8], at: [0, WALL_HEIGHT / 2, half], cap: [half * 2, 0.18, 1.1], capAt: [0, WALL_HEIGHT + 0.09, half] },
-      { size: [0.8, WALL_HEIGHT, half * 2], at: [-half, WALL_HEIGHT / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [-half, WALL_HEIGHT + 0.09, 0] },
-      { size: [0.8, WALL_HEIGHT, half * 2], at: [half, WALL_HEIGHT / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [half, WALL_HEIGHT + 0.09, 0] },
+      { size: [half * 2, perimeterHeight, 0.8], at: [0, perimeterHeight / 2, -half], cap: [half * 2, 0.18, 1.1], capAt: [0, perimeterHeight + 0.09, -half] },
+      { size: [half * 2, perimeterHeight, 0.8], at: [0, perimeterHeight / 2, half], cap: [half * 2, 0.18, 1.1], capAt: [0, perimeterHeight + 0.09, half] },
+      { size: [0.8, perimeterHeight, half * 2], at: [-half, perimeterHeight / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [-half, perimeterHeight + 0.09, 0] },
+      { size: [0.8, perimeterHeight, half * 2], at: [half, perimeterHeight / 2, 0], cap: [1.1, 0.18, half * 2], capAt: [half, perimeterHeight + 0.09, 0] },
     ];
     for (const wall of perimeter) {
       this.addBox(wall.size, wall.at, WALL_COLOR);
       this.addBox(wall.cap, wall.capAt, SNOW_COLOR, false, false);
     }
+    const buttressHeight = perimeterHeight - 0.4;
     for (const z of [-44, -34, -24, -14, -4, 6, 16, 26, 36, 44]) {
-      this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [-half + 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
-      this.addBox([0.9, WALL_HEIGHT - 0.4, 1.2], [half - 0.45, (WALL_HEIGHT - 0.4) / 2, z], 0x93a2b0, false, false);
+      for (const side of [-1, 1]) {
+        this.addBox([0.9, buttressHeight, 1.2], [side * (half - 0.45), buttressHeight / 2, z], 0x93a2b0, false, false);
+      }
+    }
+    for (const x of [-44, -34, -24, -14, -4, 6, 16, 26, 36, 44]) {
+      for (const side of [-1, 1]) {
+        this.addBox([1.2, buttressHeight, 0.9], [x, buttressHeight / 2, side * (half - 0.45)], 0x93a2b0, false, false);
+      }
     }
 
     // LONG A: a long covered corridor on the left with arches and crate cover.
