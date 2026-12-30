@@ -346,6 +346,10 @@ function escapeHtml(value) {
 }
 
 function mainMenuTemplate() {
+  const currentWeaponId = WEAPONS[profile.selectedWeapon] ? profile.selectedWeapon : 'pistol';
+  const currentWeapon = WEAPONS[currentWeaponId];
+  const currentSkin = SKINS[profile.selectedSkins[currentWeaponId]];
+  const showcaseColor = currentSkin?.cssColor || currentWeapon.cssColor;
   return `
     <div class="menu-shell">
       <div class="topline"></div>
@@ -371,7 +375,25 @@ function mainMenuTemplate() {
             <button class="button secondary admin-menu-button" data-action="admin">Админ-панель</button>
           </div>
         </div>
-        <aside class="info-card">
+        <aside class="info-card menu-showcase" style="--card-color:${showcaseColor}" aria-label="Holographic arsenal">
+          <div class="menu-showcase-visual" aria-hidden="true">
+            <span class="menu-showcase-grid"></span>
+            <span class="menu-showcase-orbit menu-showcase-orbit-a"></span>
+            <span class="menu-showcase-orbit menu-showcase-orbit-b"></span>
+            <span class="menu-showcase-weapon">${weaponIcon(currentWeaponId)}</span>
+            <span class="menu-showcase-scan"></span>
+            <span class="menu-showcase-label">ARSENAL // ONLINE</span>
+            <span class="menu-showcase-model">${currentWeapon.shortName}</span>
+          </div>
+          <div class="menu-showcase-copy">
+            <div class="eyebrow">ТЕКУЩИЙ ЗАГРУЗ</div>
+            <h2>${currentWeapon.name}</h2>
+            <p>${currentSkin ? currentSkin.name : 'Стандартный скин'}</p>
+            <div class="menu-showcase-stats">
+              <span>УРОН <strong>${currentWeapon.damage}</strong></span>
+              <span>ОБОЙМА <strong>${currentWeapon.magazine}</strong></span>
+            </div>
+          </div>
           <div class="menu-profile" role="group" aria-label="Профиль игрока">
             <div class="menu-profile-heading">ПРОФИЛЬ</div>
             <div class="menu-profile-nickname">${escapeHtml(profile.nickname)}</div>
@@ -380,15 +402,17 @@ function mainMenuTemplate() {
               <span>БАЛАНС <strong>${profile.credits}</strong> кр.</span>
             </div>
           </div>
-          <h2>ЧТО ВНУТРИ</h2>
-          <ul class="info-list">
-            <li>Закладка бомбы — заложи и защити.</li>
-            <li>Командный бой — сражайся с ботами.</li>
-            <li>Дуэль — один на один с одним ботом.</li>
-            <li>Гонка вооружения — три этапа оружия.</li>
-            <li>Карта Dust 2 в снегу: коридоры, большие здания и зоны A и B.</li>
-            <li>Инвентарь скинов и открываемые кейсы.</li>
-          </ul>
+          <details class="menu-info-details">
+            <summary>ЧТО ВНУТРИ</summary>
+            <ul class="info-list">
+              <li>Закладка бомбы — заложи и защити.</li>
+              <li>Командный бой — сражайся с ботами.</li>
+              <li>Дуэль — один на один с одним ботом.</li>
+              <li>Гонка вооружения — три этапа оружия.</li>
+              <li>Карта Dust 2 в снегу: коридоры, большие здания и зоны A и B.</li>
+              <li>Инвентарь скинов и открываемые кейсы.</li>
+            </ul>
+          </details>
           <div class="info-note">Браузерная 3D-версия с локальным профилем.<br />Для игры нужна клавиатура и мышь.</div>
         </aside>
       </div>

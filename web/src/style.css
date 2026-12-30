@@ -144,6 +144,46 @@ button { -webkit-tap-highlight-color: transparent; }
 .menu-profile-stats { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 .menu-profile-stats strong { color: var(--orange); font-size: 16px; }
 .menu-profile-stats span:first-child strong { color: var(--cyan); }
+.menu-showcase { padding: 22px; overflow: hidden; border-color: rgba(85, 199, 237, 0.35); box-shadow: 0 20px 70px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04); transition: border-color 180ms ease, box-shadow 180ms ease; }
+.menu-showcase:hover { border-color: var(--card-color); box-shadow: 0 20px 70px rgba(0, 0, 0, 0.28), 0 0 28px rgba(85, 199, 237, 0.08); }
+.menu-showcase-visual { position: relative; height: 210px; overflow: hidden; isolation: isolate; border: 1px solid rgba(85, 199, 237, 0.28); border-radius: 12px; background: radial-gradient(circle at 50% 50%, rgba(85, 199, 237, 0.14), transparent 52%), linear-gradient(145deg, rgba(7, 20, 36, 0.96), rgba(4, 10, 20, 0.98)); }
+.menu-showcase-visual::before { content: ""; position: absolute; z-index: 5; inset: 12px; border: 1px solid rgba(85, 199, 237, 0.18); clip-path: polygon(0 0, 22% 0, 22% 2px, 2px 2px, 2px 22%, 0 22%, 0 0, 100% 0, 100% 22%, calc(100% - 2px) 22%, calc(100% - 2px) 2px, 78% 2px, 78% 0, 100% 0, 100% 100%, 78% 100%, 78% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 78%, 100% 78%, 100% 100%, 0 100%, 0 78%, 2px 78%, 2px calc(100% - 2px), 22% calc(100% - 2px), 22% 100%, 0 100%); opacity: .65; pointer-events: none; }
+.menu-showcase-visual::after { content: ""; position: absolute; z-index: 5; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(185, 231, 255, 0.08) 3px 4px); opacity: .32; pointer-events: none; }
+.menu-showcase-grid { position: absolute; z-index: 0; inset: -35%; background-image: linear-gradient(rgba(85, 199, 237, 0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(85, 199, 237, 0.18) 1px, transparent 1px); background-size: 30px 30px; transform: perspective(300px) rotateX(58deg) scale(1.35); transform-origin: center bottom; animation: menu-grid-move 6s linear infinite; opacity: .42; }
+.menu-showcase-orbit { position: absolute; z-index: 1; top: 50%; left: 50%; border: 1px solid var(--card-color); border-radius: 50%; box-shadow: 0 0 18px rgba(85, 199, 237, 0.16); opacity: .38; animation: menu-orbit-spin 9s linear infinite; }
+.menu-showcase-orbit-a { width: 180px; height: 180px; }
+.menu-showcase-orbit-b { width: 250px; height: 110px; animation-duration: 13s; animation-direction: reverse; }
+.menu-showcase-weapon { position: absolute; z-index: 2; top: 50%; left: 50%; width: 250px; height: 125px; color: var(--card-color); filter: drop-shadow(0 0 14px var(--card-color)); transform: translate(-50%, -50%) rotate(-7deg); animation: menu-weapon-float 4s ease-in-out infinite; transition: filter 180ms ease; }
+.menu-showcase:hover .menu-showcase-weapon { filter: drop-shadow(0 0 24px var(--card-color)); }
+.menu-showcase-scan { position: absolute; z-index: 3; top: 12%; right: 8%; left: 8%; height: 2px; background: linear-gradient(90deg, transparent, var(--card-color), transparent); box-shadow: 0 0 14px var(--card-color); opacity: .8; animation: menu-scan 3.4s ease-in-out infinite; }
+.menu-showcase-label, .menu-showcase-model { position: absolute; z-index: 4; color: var(--card-color); text-shadow: 0 0 12px rgba(85, 199, 237, 0.45); }
+.menu-showcase-label { top: 14px; left: 16px; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+.menu-showcase-model { right: 16px; bottom: 12px; font-size: 24px; font-weight: 900; letter-spacing: .08em; }
+.menu-showcase-copy { margin-top: 18px; }
+.menu-showcase-copy .eyebrow { margin-bottom: 6px; color: var(--card-color); }
+.menu-showcase-copy h2 { margin: 0 0 5px; color: var(--card-color); font-size: 24px; letter-spacing: 0; }
+.menu-showcase-copy p { margin: 0; color: var(--muted); font-size: 13px; }
+.menu-showcase-stats { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+.menu-showcase-stats span { display: flex; align-items: baseline; gap: 7px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
+.menu-showcase-stats strong { color: #edf4ff; font-size: 18px; letter-spacing: 0; }
+.menu-showcase .menu-profile { margin-top: 20px; margin-bottom: 16px; padding-bottom: 14px; }
+.menu-showcase .menu-profile-nickname { font-size: 20px; }
+.menu-info-details { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.menu-info-details summary { display: flex; align-items: center; justify-content: space-between; color: var(--cyan); cursor: pointer; font-size: 12px; font-weight: 800; letter-spacing: .1em; list-style: none; }
+.menu-info-details summary::-webkit-details-marker { display: none; }
+.menu-info-details summary::after { content: "+"; color: var(--card-color); font-size: 20px; font-weight: 400; line-height: 1; }
+.menu-info-details[open] summary::after { content: "−"; }
+.menu-info-details .info-list { gap: 10px; margin-top: 14px; }
+.menu-info-details .info-list li { font-size: 12px; }
+.menu-showcase .info-note { margin-top: 16px; padding-top: 14px; font-size: 12px; }
+@keyframes menu-grid-move { to { background-position: 0 30px, 30px 0; } }
+@keyframes menu-orbit-spin { from { transform: translate(-50%, -50%) rotateX(62deg) rotateZ(0deg); } to { transform: translate(-50%, -50%) rotateX(62deg) rotateZ(360deg); } }
+@keyframes menu-weapon-float { 0%, 100% { transform: translate(-50%, -50%) rotate(-7deg) scale(1); } 50% { transform: translate(-50%, -54%) rotate(4deg) scale(1.04); } }
+@keyframes menu-scan { 0%, 100% { top: 12%; opacity: 0; } 15%, 85% { opacity: .8; } 50% { top: 86%; } }
+@media (prefers-reduced-motion: reduce) {
+  .menu-showcase-grid, .menu-showcase-orbit, .menu-showcase-weapon, .menu-showcase-scan { animation: none; }
+  .menu-showcase-scan { top: 50%; opacity: .35; }
+}
 .button {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -634,6 +674,11 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .inventory-card-icon { height: 64px; }
   .skin-card-weapon-icon { width: 80px; }
   .menu-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0; }
+  .menu-showcase { padding: 18px; }
+  .menu-showcase-visual { height: 180px; }
+  .menu-showcase-weapon { width: 210px; height: 105px; }
+  .menu-showcase-orbit-b { width: 210px; }
+  .menu-showcase-copy h2 { font-size: 21px; }
   .menu-actions .button { min-height: 54px; }
   .mode-card { grid-template-columns: 1fr; gap: 16px; }
   .team-choice-grid { grid-template-columns: 1fr; }
@@ -734,6 +779,9 @@ body.touch-device .scoreboard-hint-touch { display: inline; }
   .inventory-loadout-copy h2 { font-size: 21px; }
   .inventory-loadout-stats { grid-column: auto; }
   .weapon-card-stats span { padding: 7px 6px; font-size: 10px; }
+  .menu-showcase-visual { height: 160px; }
+  .menu-showcase-weapon { width: 180px; height: 90px; }
+  .menu-showcase-model { font-size: 20px; }
   .inventory-section-heading { align-items: flex-start; }
   .inventory-section-heading > span { font-size: 10px; }
   .back-actions .button { width: 100%; }
