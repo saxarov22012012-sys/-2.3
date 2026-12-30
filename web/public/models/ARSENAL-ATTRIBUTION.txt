@@ -1,6 +1,8 @@
-Weapon models — Arsenal pack
-============================
+Weapon models — attribution and change notices
+=============================================
 
+Firearms — Arsenal pack
+-----------------------
 Pack and credit: Sint.fyi / inhabitants/sint-3d
 Source repository: https://github.com/inhabitants/sint-3d
 License: Creative Commons Attribution 4.0 International (CC BY 4.0)
@@ -8,15 +10,36 @@ License text: https://creativecommons.org/licenses/by/4.0/legalcode.txt
 License summary: https://creativecommons.org/licenses/by/4.0/
 
 Bundled source files:
-- packs/arsenal/models/compact-pistol.lite.glb
-- packs/arsenal/models/compact-submachine-gun.lite.glb
-- packs/arsenal/models/tactical-carbine.lite.glb
+- packs/arsenal/models/compact-pistol.glb
+- packs/arsenal/models/drum-submachine-gun.glb
+- packs/arsenal/models/classic-assault-rifle.glb
+- packs/arsenal/models/pump-shotgun.glb
 
 Changes made for this game:
-- Bundled the lightweight GLB versions locally.
+- Bundled the full GLB versions locally under the game's weapon-*.glb names.
 - Normalized orientation and first-person scale at runtime.
 - Applied runtime skin tinting while retaining the source normal and
   metallic/roughness textures.
 
 Attribution: Weapon models by Sint.fyi, Arsenal pack,
 https://github.com/inhabitants/sint-3d — CC BY 4.0.
+
+Molotov
+-------
+Source model: "Molotov Cocktail" by LiliumLetifer
+Original model page: https://sketchfab.com/3d-models/molotov-cocktail-e57a0fd669974a3dab7d3919bda9032c
+Adapted and redistributed through: https://github.com/DevWolf11/Overbuilt
+Source file: cam-strike/assets/weapons/molotov.glb
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License text: https://creativecommons.org/licenses/by/4.0/legalcode.txt
+
+Changes made for this game:
+- Bundled the adapted GLB locally as molotov.glb.
+- Normalized orientation and scale at runtime.
+- Retained the source bottle textures, adjusted their PBR response for this scene,
+  and added the game's own animated flames.
+
+Attribution: "Molotov Cocktail" by LiliumLetifer, adapted through
+Cam-Strike/Overbuilt, https://github.com/DevWolf11/Overbuilt — CC BY 4.0.
+The Cam-Strike credits note that the bottle's brand label was painted out and
+the source model's flame sprites were left out; the flames here are the game's own.
