@@ -1210,7 +1210,9 @@ export class ArenaGame {
     points.frustumCulled = false;
     this.world.add(points);
 
-    const showStart = new Date(2027, 0, 1, 0, 30, 0, 0).getTime();
+    // Use the browser's local timezone for the entire New Year show.
+    const showStart = new Date(2027, 0, 1, 0, 10, 0, 0).getTime();
+    const showEnd = new Date(2027, 0, 2, 0, 0, 0, 0).getTime();
     this.fireworks = {
       points,
       positions,
@@ -1220,9 +1222,8 @@ export class ArenaGame {
       life,
       cursor: 0,
       burst: 0,
-      // Use the browser's local timezone: 00:30 on 1 January 2027.
       startAt: showStart,
-      endAt: showStart + 15000,
+      endAt: showEnd,
       nextBurstAt: showStart,
       showStarted: false,
       time: 0,
@@ -1265,12 +1266,34 @@ export class ArenaGame {
     fireworks.burst += 1;
   }
 
+  clearFireworks() {
+    const fireworks = this.fireworks;
+    if (!fireworks) return;
+    fireworks.life.fill(0);
+    for (let index = 0; index < fireworks.life.length; index += 1) {
+      const offset = index * 3;
+      fireworks.positions[offset + 1] = -1000;
+      fireworks.colors[offset] = 0;
+      fireworks.colors[offset + 1] = 0;
+      fireworks.colors[offset + 2] = 0;
+    }
+    fireworks.points.geometry.attributes.position.needsUpdate = true;
+    fireworks.points.geometry.attributes.color.needsUpdate = true;
+  }
+
   updateFireworks(dt) {
     const fireworks = this.fireworks;
     if (!fireworks) return;
     fireworks.time += dt;
     const now = Date.now();
-    if (now >= fireworks.startAt && now <= fireworks.endAt) {
+    const inShow = now >= fireworks.startAt && now < fireworks.endAt;
+    if (!inShow) {
+      if (fireworks.showStarted) {
+        fireworks.showStarted = false;
+        fireworks.nextBurstAt = fireworks.startAt;
+        this.clearFireworks();
+      }
+    } else {
       if (!fireworks.showStarted) {
         fireworks.showStarted = true;
         fireworks.nextBurstAt = now;
